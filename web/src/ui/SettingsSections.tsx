@@ -12,6 +12,7 @@ import { supabase } from '../data/supabase'
 import { QUICK_MAX, type NotifyKind } from '../domain/settings'
 import { EVENT_TYPES, type EventType } from '../domain/types'
 import { useSettings } from './actions'
+import { PASSWORD_MIN } from './Auth'
 import { DateInput, Field, SectionHead } from './common'
 import { useSnapshot, useStore, useUi } from './context'
 import { fmtDate, fmtDateTime, parseNum, typeName } from './format'
@@ -329,6 +330,8 @@ export function Account() {
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const mismatch = repeat !== '' && repeat !== password
+  /** Set once Supabase asked to confirm it's really this person (signed in more than a day ago): the emailed code. */
+  const [nonce, setNonce] = useState<string | null>(null)
   const [email, setEmail] = useState<string | null>(null)
   useEffect(() => { supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null), () => {}) }, [])
   return (
@@ -337,17 +340,33 @@ export function Account() {
       <div className="card stack">
         {email && <p className="muted small">{t('Signed in as {email}', { email })}</p>}
         <Field label={t('New password')}>
-          <input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Field label={t('Repeat new password')}>
-          <input type="password" autoComplete="new-password" minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </Field>
         {mismatch && <p className="error-box">{t("The passwords don't match.")}</p>}
-        <button className="btn surface" disabled={busy || password.length < 8 || password !== repeat} onClick={() => run(async () => {
-          const { error } = await supabase.auth.updateUser({ password })
+        <p className="muted small">{t('At least {n} characters.', { n: PASSWORD_MIN })}</p>
+        {nonce !== null && (
+          <>
+            <p className="muted small">{t('To confirm it’s you, we emailed you a code. Enter it to change the password.')}</p>
+            <Field label={t('Code from the email')}>
+              <input inputMode="numeric" autoComplete="one-time-code" value={nonce} onChange={(e) => setNonce(e.target.value.trim())} />
+            </Field>
+          </>
+        )}
+        <button className="btn surface" disabled={busy || password.length < PASSWORD_MIN || password !== repeat || nonce === ''} onClick={() => run(async () => {
+          const { error } = await supabase.auth.updateUser(nonce ? { password, nonce } : { password })
+          if (error?.code === 'reauthentication_needed') {
+            const sent = await supabase.auth.reauthenticate()
+            if (sent.error) throw sent.error
+            setNonce('')
+            return
+          }
           if (error) throw error
-          setPassword(''); setRepeat('')
-          ui.toast(t('Password changed'))
+          await supabase.auth.signOut({ scope: 'others' }).catch(() => {})
+          setPassword(''); setRepeat(''); setNonce(null)
+          ui.toast(t('Password changed. Other devices are signed out.'))
         })}><KeyRound size={18} />{t('Change password')}</button>
         <button className="btn ghost danger-text" disabled={busy} onClick={async () => {
           const others = snap.members.length > 1
