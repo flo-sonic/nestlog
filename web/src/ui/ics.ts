@@ -34,3 +34,16 @@ export function checkupCalendar(baby: Baby, exams: ExamStatus[], now = Date.now(
   lines.push('END:VCALENDAR')
   return new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })
 }
+
+/**
+ * https link that opens the calendar on the phone ("Add to Calendar" on iPhone), via the `calendar` edge
+ * function. Null where the browser can't compress (then the file is shared/downloaded instead).
+ */
+export async function calendarLink(ics: Blob): Promise<string | null> {
+  if (typeof CompressionStream === 'undefined') return null
+  const gz = new Uint8Array(await new Response(ics.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+  let bin = ''
+  for (const b of gz) bin += String.fromCharCode(b)
+  const z = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/calendar?z=${z}`
+}

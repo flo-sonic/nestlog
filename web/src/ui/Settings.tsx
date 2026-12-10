@@ -11,6 +11,7 @@ import { Avatar, Field, Group, SectionHead, Segmented } from './common'
 import { useSnapshot, useStore, useUi } from './context'
 import { fmtDateTime, MEMBER_COLORS, summary, typeName } from './format'
 import { TypeIcon } from './icons'
+import { getThemePref, setThemePref, type ThemePref } from './theme'
 
 function download(name: string, text: string, mime: string) {
   const url = URL.createObjectURL(new Blob([text], { type: mime }))
@@ -32,6 +33,7 @@ export function Settings() {
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [theme, setTheme] = useState<ThemePref>(getThemePref)
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null)
@@ -120,6 +122,12 @@ export function Settings() {
           <button className="btn surface wide" disabled={busy} onClick={() => run(async () => setInvite(await createInvite(snap.baby.id)))}><UserPlus size={18} />{t('Invite partner')}</button>
         )}
         </div>
+      </section>
+
+      <section className="group">
+        <SectionHead title={t('Appearance')} />
+        <Segmented<ThemePref> options={['system', 'light', 'dark']} value={theme} onChange={(v) => { setTheme(v); setThemePref(v) }}
+          label={(v) => t(v === 'system' ? 'Automatic' : v === 'light' ? 'Light' : 'Dark')} />
       </section>
 
       <Notifications />

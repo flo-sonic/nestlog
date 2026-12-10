@@ -35,7 +35,7 @@
   --radius: 14px;
   --radius-lg: 20px;
   --tap: 48px;
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
@@ -43,38 +43,39 @@
   text-rendering: optimizeLegibility;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a0a0d;
-    --surface: #16161b;
-    --surface-2: #23232a;
-    --surface-3: #2d2d35;
-    --sheet: #111115;
-    --text: #f3f3f6;
-    --text-2: #a1a1ac;
-    --text-3: #6f6f7a;
-    --line: rgba(255, 255, 255, 0.07);
-    --line-strong: rgba(255, 255, 255, 0.13);
-    --accent: #8484ff;
-    --accent-press: #7272f0;
-    --accent-soft: rgba(132, 132, 255, 0.15);
-    --accent-text: #0b0b1a;
-    --danger: #ff6b70;
-    --danger-soft: rgba(255, 107, 112, 0.13);
-    --success: #4cd394;
-    --warn: #ffc266;
-    --warn-bg: #2a2110;
-    --warn-line: #5c4514;
-    --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.05);
-    --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.06);
-    --shadow-lg: 0 -10px 48px rgba(0, 0, 0, 0.6);
-    --glass: rgba(10, 10, 13, 0.78);
-    --glass-bar: rgba(22, 22, 27, 0.82);
-    --tile-l: 19%;
-    --tile-s: 40%;
-    --ink-l: 76%;
-    --ink-s: 90%;
-  }
+/* The theme (system / light / dark, chosen in Settings) is resolved to data-theme by src/ui/theme.ts and the
+   inline script in index.html, so the dark tokens live in one place. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0a0a0d;
+  --surface: #16161b;
+  --surface-2: #23232a;
+  --surface-3: #2d2d35;
+  --sheet: #111115;
+  --text: #f3f3f6;
+  --text-2: #a1a1ac;
+  --text-3: #6f6f7a;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --accent: #8484ff;
+  --accent-press: #7272f0;
+  --accent-soft: rgba(132, 132, 255, 0.15);
+  --accent-text: #0b0b1a;
+  --danger: #ff6b70;
+  --danger-soft: rgba(255, 107, 112, 0.13);
+  --success: #4cd394;
+  --warn: #ffc266;
+  --warn-bg: #2a2110;
+  --warn-line: #5c4514;
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-lg: 0 -10px 48px rgba(0, 0, 0, 0.6);
+  --glass: rgba(10, 10, 13, 0.78);
+  --glass-bar: rgba(22, 22, 27, 0.82);
+  --tile-l: 19%;
+  --tile-s: 40%;
+  --ink-l: 76%;
+  --ink-s: 90%;
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -103,9 +104,11 @@ h3 { margin: 0; }
   -webkit-appearance: none; appearance: none; transition: border-color 0.15s, box-shadow 0.15s;
 }
 textarea { padding: 12px 14px; resize: vertical; line-height: 1.4; }
-input[type='date'], input[type='datetime-local'], input[type='time'] { line-height: var(--tap); text-align: left; }
-input::-webkit-date-and-time-value { text-align: left; min-height: 1.2em; }
-input::-webkit-datetime-edit { padding: 0; }
+/* iOS centres the value and gives it its own margin; reset both so dates start at the same x and sit on the same
+   line as text inputs. Line height = control height minus the 2px border. */
+input[type='date'], input[type='datetime-local'], input[type='time'] { line-height: calc(var(--tap) - 2px); text-align: left; }
+input::-webkit-date-and-time-value { text-align: left; margin: 0; padding: 0; min-height: 1.2em; line-height: inherit; }
+input::-webkit-datetime-edit, input::-webkit-datetime-edit-fields-wrapper { padding: 0; margin: 0; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 input:disabled, select:disabled { opacity: 0.55; }
@@ -153,7 +156,7 @@ input:disabled, select:disabled { opacity: 0.55; }
 .btn.file { position: relative; overflow: hidden; }
 .btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; }
 .btn-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; }
-.link { color: var(--accent); font-weight: 600; padding: 6px 2px; font-size: 15px; }
+.link { color: var(--accent); font-weight: 600; padding: 6px 2px; font-size: 15px; text-decoration: none; }
 
 .icon-btn {
   width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
@@ -182,26 +185,28 @@ main { padding: 6px 16px calc(env(safe-area-inset-bottom) + 100px); max-width: 6
   background: var(--glass-bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
-.tabbar-inner { max-width: 640px; margin: 0 auto; display: flex; }
+.tabbar-inner { max-width: 640px; margin: 0 auto; padding: 0 4px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .tabbar button {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 7px;
-  font-size: 10.5px; font-weight: 600; color: var(--text-3); letter-spacing: 0.01em; transition: color 0.15s;
+  min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 7px;
+  font-size: 10px; font-weight: 600; color: var(--text-3); letter-spacing: -0.01em; transition: color 0.15s;
 }
+.tabbar button span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tabbar button.on { color: var(--accent); }
 
-.sync { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2);
-  background: var(--surface); box-shadow: var(--shadow-sm); border-radius: 999px; padding: 5px 10px 5px 8px; white-space: nowrap; margin-bottom: 4px; }
-.sync .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
-.sync.busy .dot { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.sync { position: relative; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  flex: none; color: var(--text-3); background: var(--surface); box-shadow: var(--shadow-sm); margin-bottom: 2px; }
+.sync.busy { color: var(--accent); }
+.sync.busy svg { animation: spin 1.2s linear infinite; }
 .sync.bad { color: var(--danger); }
-.sync.bad .dot { background: var(--danger); }
+.sync .count { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 @keyframes pulse { 50% { opacity: 0.3; } }
 
 /* ---------------------------------------------------------------------------------------------
    Surfaces
    ------------------------------------------------------------------------------------------- */
 .card { background: var(--surface); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-sm); min-width: 0; }
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 4px 10px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 4px 10px; }
 .section-title { font-size: 13px; font-weight: 650; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; }
 .hint { font-size: 13px; color: var(--text-2); line-height: 1.45; padding: 0 4px; }
 
@@ -341,7 +346,7 @@ main { padding: 6px 16px calc(env(safe-area-inset-bottom) + 100px); max-width: 6
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s;
 }
 .segmented button.on { background: var(--surface); font-weight: 650; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
-@media (prefers-color-scheme: dark) { .segmented button.on { background: var(--surface-3); } }
+:root[data-theme='dark'] .segmented button.on { background: var(--surface-3); }
 
 /* Choice tiles (diaper kinds, "more" sheet) */
 .choices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }

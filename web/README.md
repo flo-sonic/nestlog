@@ -53,6 +53,15 @@ Home Screen; each parent turns it on under Settings > Notifications.
 
 Without these steps the app works as before and Settings says notifications aren't set up.
 
+## "Add to calendar" for the U check-ups (optional, 2 minutes)
+
+iPhones only offer "Add to Calendar" for a calendar opened from a web address, so the app hands the check-up
+dates to a tiny edge function that serves them back as an `.ics`. It stores nothing. From `web/`:
+```
+supabase functions deploy calendar --no-verify-jwt
+```
+Without it the link on the Check-ups screen opens an error page.
+
 ## Development
 
 ```
@@ -77,6 +86,7 @@ npm run build
 | Typed or dictated entries ("bottle 120 at 8"), parsed on the phone | `src/domain/parse.ts` |
 | Paediatrician PDF (last 14 days on one page) | `src/domain/report.ts`, `src/ui/pdf.ts` |
 | Partner notifications | `src/data/push.ts`, `public/push-sw.js`, `supabase/functions/notify` |
+| Check-up calendar link | `src/ui/ics.ts`, `supabase/functions/calendar` |
 | German strings | `src/de.ts` |
 
 - Every change is saved on the phone first, then uploaded as an idempotent upsert. The ID is generated on the

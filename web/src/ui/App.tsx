@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { CalendarDays, CheckCircle2, House, Settings as SettingsIcon, Stethoscope, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Cloud, CloudAlert, CloudOff, House, RefreshCw, Settings as SettingsIcon, Stethoscope, TrendingUp, type LucideIcon } from 'lucide-react'
 import { t } from '../i18n'
 import { loadHousehold, type Household } from '../data/account'
 import { Store } from '../data/store'
@@ -10,7 +10,7 @@ import type { EventType } from '../domain/types'
 import { Auth } from './Auth'
 import { Checkups } from './Checkups'
 import { Sheet } from './common'
-import { StoreContext, UiContext, useSnapshot, type ConfirmOptions, type Tab, type Ui } from './context'
+import { StoreContext, UiContext, useSnapshot, useUi, type ConfirmOptions, type Tab, type Ui } from './context'
 import { EventDetail } from './EventDetail'
 import { EventForm } from './EventForm'
 import { fmtAge, fmtAgo } from './format'
@@ -121,7 +121,7 @@ function Main({ household }: { household: Household }) {
           <div className="tabbar-inner">
             {tabs.map(({ id, icon: Icon, label }) => (
               <button key={id} className={id === tab ? 'on' : ''} aria-current={id === tab ? 'page' : undefined} onClick={() => ui.goTo(id)}>
-                <Icon size={24} strokeWidth={id === tab ? 2.3 : 1.9} />{label}
+                <Icon size={24} strokeWidth={id === tab ? 2.3 : 1.9} /><span>{label}</span>
               </button>
             ))}
           </div>
@@ -162,8 +162,10 @@ function BabyLine() {
   return <div className="subtitle">{baby.name}{age ? ` · ${age}` : ''}</div>
 }
 
+/** Small status icon in the header; tapping it shows the full status as a toast. */
 function SyncBadge() {
   const { status } = useSnapshot()
+  const ui = useUi()
   const bad = !!status.error || !status.online
   const busy = !bad && (status.syncing || status.pending > 0)
   const text = !status.online
@@ -172,5 +174,12 @@ function SyncBadge() {
     : busy ? t('Syncing…')
     : status.lastSync ? t('Synced {ago}', { ago: fmtAgo(status.lastSync) }) : ''
   if (!text) return null
-  return <span className={`sync ${bad ? 'bad' : busy ? 'busy' : ''}`} title={status.error ?? ''}><span className="dot" />{text}</span>
+  const Icon = !status.online ? CloudOff : status.error ? CloudAlert : busy ? RefreshCw : Cloud
+  const label = status.error ? `${text}: ${status.error}` : text
+  return (
+    <button type="button" className={`sync ${bad ? 'bad' : busy ? 'busy' : ''}`} aria-label={label} title={label} onClick={() => ui.toast(label)}>
+      <Icon size={17} strokeWidth={2.2} />
+      {!status.online && status.pending > 0 && <span className="count">{status.pending}</span>}
+    </button>
+  )
 }
