@@ -416,7 +416,7 @@ function QuickEntry({ nextSide, onConfirm }: { nextSide: Side | null; onConfirm:
       <form className="quick-entry" onSubmit={(e) => { e.preventDefault(); if (text.trim()) submit() }}>
         <Sparkles size={18} />
         <input className="bare" value={text} onChange={(e) => { setText(e.target.value); setError(null) }} enterKeyHint="send" autoComplete="off" autoCorrect="off"
-          aria-label={t('Type an entry')} placeholder={t('Type or dictate, e.g. "bottle 120 at 8"')} />
+          aria-label={t('Type an entry')} placeholder={t('e.g. "bottle 120 at 8"')} />
         <button type="submit" className="send" disabled={!text.trim()} aria-label={t('Log')}><ArrowUp size={18} strokeWidth={2.5} /></button>
       </form>
       {error && <p className="error-box">{error}</p>}
