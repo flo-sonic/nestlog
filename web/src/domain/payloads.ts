@@ -14,6 +14,10 @@ export const GROWTH_SOURCES = ['home', 'doctor'] as const
 export const MEDICATION_UNITS = ['ml', 'mg', 'drops', 'piece'] as const
 export const TEMPERATURE_METHODS = ['rectal', 'ear', 'forehead', 'armpit'] as const
 export const SIDES = ['left', 'right'] as const
+/** German check-ups (U-Untersuchungen) as printed in the Gelbes Heft. */
+export const EXAMS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U7a', 'U8', 'U9'] as const
+/** Vaccines in the STIKO schedule for the first two years; `mmrv` is the combined MMR + varicella shot. */
+export const VACCINES = ['sixfold', 'pneumococcal', 'rotavirus', 'menB', 'menC', 'mmr', 'varicella', 'mmrv', 'other'] as const
 
 export type SleepLocation = (typeof SLEEP_LOCATIONS)[number]
 export type BottleContent = (typeof BOTTLE_CONTENTS)[number]
@@ -23,6 +27,8 @@ export type GrowthSource = (typeof GROWTH_SOURCES)[number]
 export type MedicationUnit = (typeof MEDICATION_UNITS)[number]
 export type TemperatureMethod = (typeof TEMPERATURE_METHODS)[number]
 export type Side = (typeof SIDES)[number]
+export type Exam = (typeof EXAMS)[number]
+export type Vaccine = (typeof VACCINES)[number]
 
 export const otherSide = (s: Side): Side => (s === 'left' ? 'right' : 'left')
 export const isWet = (k: DiaperKind) => k === 'wet' || k === 'mixed'
@@ -38,6 +44,9 @@ export interface DiaperPayload { kind: DiaperKind; colorNote: string | null }
 export interface GrowthPayload { weightG: number | null; lengthCm: number | null; headCm: number | null; source: GrowthSource }
 export interface MedicationPayload { name: string; dose: number; unit: MedicationUnit }
 export interface TemperaturePayload { celsius: number; method: TemperatureMethod }
+export interface CheckupPayload { exam: Exam }
+/** `dose` is the dose number in the series (1, 2, 3); `product` and `batch` are copied from the vaccination record. */
+export interface VaccinationPayload { vaccine: Vaccine; dose: number | null; product: string; batch: string }
 
 type Raw = Record<string, unknown> | null | undefined
 
@@ -105,6 +114,18 @@ export const readTemperature = (r: Raw): TemperaturePayload => ({
   celsius: num(r, 'celsius', 0),
   method: oneOf(r, 'method', TEMPERATURE_METHODS, 'rectal'),
 })
+
+export const readCheckup = (r: Raw): CheckupPayload => ({ exam: oneOf(r, 'exam', EXAMS, 'U1') })
+
+export const readVaccination = (r: Raw): VaccinationPayload => {
+  const dose = optNum(r, 'dose')
+  return {
+    vaccine: oneOf(r, 'vaccine', VACCINES, 'other'),
+    dose: dose != null && dose >= 1 ? Math.round(dose) : null,
+    product: str(r, 'product', ''),
+    batch: str(r, 'batch', ''),
+  }
+}
 
 /** Milliseconds spent on one side; an open segment counts until `now`. */
 export function sideMs(p: BreastfeedPayload, side: Side, now = Date.now()): number {

@@ -12,7 +12,9 @@ You don't need an Apple Developer account. Both parents add it to their iPhone h
 
 1. **Create a Supabase project** at supabase.com (free plan). Pick a region near you, for example Frankfurt.
 2. **Create the tables.** Open SQL Editor > New query, paste all of `supabase/migrations/0001_baby_log.sql`,
-   and click Run. It should finish with "Success. No rows returned".
+   and click Run. It should finish with "Success. No rows returned". Then do the same with
+   `supabase/migrations/0002_grants.sql`. Without it, signing in fails with "permission denied for table members".
+   For partner notifications, also run `supabase/migrations/0003_push.sql` (see below).
 3. **Email sign-in.** Under Authentication > Sign In / Providers > Email, choose one:
    - Turn off **Confirm email**. This is simplest, since only the two of you will ever sign up.
    - Or leave it on, and set Authentication > URL Configuration > Site URL to your app's address
@@ -33,6 +35,24 @@ You don't need an Apple Developer account. Both parents add it to their iPhone h
      code that's valid for 7 days.
    - Parent 2: create an account, then "Join with a code".
 
+## Partner notifications (optional, about 10 minutes)
+
+"Anna started a feed" on the other parent's phone, via Web Push. It needs iOS 16.4 or later and the app added to the
+Home Screen; each parent turns it on under Settings > Notifications.
+
+1. Run `supabase/migrations/0003_push.sql` in the SQL Editor.
+2. Create a key pair: `npx web-push generate-vapid-keys`.
+3. Install the Supabase CLI, then from `web/`:
+   ```
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase secrets set VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private> VAPID_SUBJECT=mailto:<your email>
+   supabase functions deploy notify
+   ```
+4. Add `VITE_VAPID_PUBLIC_KEY=<public>` to `.env` and to your host's environment variables, then rebuild.
+
+Without these steps the app works as before and Settings says notifications aren't set up.
+
 ## Development
 
 ```
@@ -51,6 +71,12 @@ npm run build
 | Domain rules (pure, unit-tested): duplicates, day totals, timers, WHO percentiles, backup/import | `src/domain/` |
 | Sync store: IndexedDB cache, outbox, incremental pull, realtime | `src/data/store.ts` |
 | Screens: Today, Timeline, entry form, entry history, Growth, Settings, sign-in, onboarding | `src/ui/` |
+| Sleep prediction (wake windows by age, adjusted to the last 7 days), night/day split | `src/domain/sleep.ts` |
+| Weekly comparison ("Night sleep down 40 min vs last week") | `src/domain/insights.ts` |
+| U1–U9 windows and the STIKO vaccination schedule | `src/domain/checkups.ts` |
+| Typed or dictated entries ("bottle 120 at 8"), parsed on the phone | `src/domain/parse.ts` |
+| Paediatrician PDF (last 14 days on one page) | `src/domain/report.ts`, `src/ui/pdf.ts` |
+| Partner notifications | `src/data/push.ts`, `public/push-sw.js`, `supabase/functions/notify` |
 | German strings | `src/de.ts` |
 
 - Every change is saved on the phone first, then uploaded as an idempotent upsert. The ID is generated on the
@@ -74,3 +100,10 @@ npm run build
 - **Free Supabase projects pause after 7 days without any requests.** Daily use keeps it awake. If it does
   pause, click Restore in the Supabase dashboard. No data is lost.
 - One baby per account (the first one you joined).
+- **Typed entries instead of Apple's on-device model.** Web apps can't use the Foundation Models framework, so a small
+  rule-based parser (English and German) turns "bottle 120 at 8" into an entry. It runs entirely on the phone. For voice,
+  use the microphone on the iPhone keyboard. The browser's own speech recognition isn't used because on iOS it sends
+  audio to Apple's servers.
+- **Web Push instead of CloudKit subscriptions** for partner notifications (see above).
+- **Check-up reminders** show in the app, and "Add to calendar" puts the U-windows into the phone's calendar with
+  a reminder two weeks ahead. There are no push reminders for these.

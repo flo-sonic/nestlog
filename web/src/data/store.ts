@@ -12,6 +12,7 @@ import type { Ctx, Mutation } from '../domain/mutations'
 import { findDuplicates, pairKey } from '../domain/rules'
 import type { Baby, BabyEvent, Member, Revision } from '../domain/types'
 import { babyFromRow, eventFromRow, eventToRow, memberFromRow, revisionFromRow, revisionToRow } from './rows'
+import { notifyPartner } from './push'
 import { supabase } from './supabase'
 
 type Op = { kind: 'event'; row: BabyEvent } | { kind: 'revision'; row: Revision }
@@ -224,6 +225,11 @@ export class Store {
     }
     this.outbox = this.outbox.filter((op) => !batch.includes(op))
     this.persist()
+    // New entries and stopped timers from this phone, uploaded just now: tell the partner.
+    const recent = Date.now() - 2 * 3_600_000
+    notifyPartner(revs
+      .filter((r) => r.by === this.me.userId && (r.action === 'created' || r.action === 'timerStopped') && Date.parse(r.at) > recent)
+      .map((r) => ({ eventId: r.eventId, action: r.action as 'created' | 'timerStopped' })))
   }
 
   private async pull() {

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { CalendarDays, CheckCircle2, House, Settings as SettingsIcon, Stethoscope, TrendingUp, type LucideIcon } from 'lucide-react'
 import { t } from '../i18n'
 import { loadHousehold, type Household } from '../data/account'
 import { Store } from '../data/store'
 import { configured, supabase } from '../data/supabase'
+import type { LogInput } from '../domain/mutations'
 import type { EventType } from '../domain/types'
 import { Auth } from './Auth'
+import { Checkups } from './Checkups'
 import { Sheet } from './common'
-import { StoreContext, UiContext, useSnapshot, type ConfirmOptions, type Ui } from './context'
+import { StoreContext, UiContext, useSnapshot, type ConfirmOptions, type Tab, type Ui } from './context'
 import { EventDetail } from './EventDetail'
 import { EventForm } from './EventForm'
-import { fmtAgo } from './format'
+import { fmtAge, fmtAgo } from './format'
 import { Growth } from './Growth'
 import { Onboarding } from './Onboarding'
 import { Settings } from './Settings'
@@ -37,25 +40,24 @@ export function App() {
   }, [userId, reload])
 
   if (!configured) {
-    return <div className="center"><h1>Baby Log</h1><p>{t('Missing Supabase settings. Copy web/.env.example to web/.env, fill in your project URL and anon key, and rebuild.')}</p></div>
+    return <div className="center"><h1>Baby Log</h1><p className="muted">{t('Missing Supabase settings. Copy web/.env.example to web/.env, fill in your project URL and anon key, and rebuild.')}</p></div>
   }
-  if (session === undefined) return <div className="center muted">{t('Loading…')}</div>
+  if (session === undefined) return <Loading />
   if (!session) return <Auth />
   if (error) {
     return (
       <div className="center">
-        <p className="error">{error}</p>
-        <button className="btn" onClick={() => setReload(reload + 1)}>{t('Try again')}</button>
+        <p className="error-box">{error}</p>
+        <button className="btn primary" onClick={() => setReload(reload + 1)}>{t('Try again')}</button>
       </div>
     )
   }
-  if (household === undefined) return <div className="center muted">{t('Loading…')}</div>
+  if (household === undefined) return <Loading />
   if (household === null) return <Onboarding onDone={() => setReload(reload + 1)} />
   return <Main key={household.baby.id} household={household} />
 }
 
-type Tab = 'today' | 'timeline' | 'growth' | 'settings'
-type Open = { kind: 'form'; type: EventType; eventId?: string } | { kind: 'detail'; eventId: string } | null
+type Open = { kind: 'form'; type: EventType; eventId?: string; prefill?: LogInput } | { kind: 'detail'; eventId: string } | null
 interface Toast { id: number; message: string; undo?: () => void }
 interface Confirming extends ConfirmOptions { resolve: (ok: boolean) => void }
 
@@ -81,47 +83,57 @@ function Main({ household }: { household: Household }) {
     confirm(o) {
       return new Promise<boolean>((resolve) => setConfirming({ ...o, resolve }))
     },
-    openForm: (type, eventId) => setOpen({ kind: 'form', type, eventId }),
+    openForm: (type, eventId, prefill) => setOpen({ kind: 'form', type, eventId, prefill }),
     openDetail: (eventId) => setOpen({ kind: 'detail', eventId }),
+    goTo: (id) => { setTab(id); window.scrollTo({ top: 0 }) },
   }), [])
 
   const close = useCallback(() => setOpen(null), [])
   const answer = (ok: boolean) => { confirming?.resolve(ok); setConfirming(null) }
-  const tabs: { id: Tab; icon: string; label: string }[] = [
-    { id: 'today', icon: '🏠', label: t('Today') },
-    { id: 'timeline', icon: '🗓️', label: t('Timeline') },
-    { id: 'growth', icon: '📈', label: t('Growth') },
-    { id: 'settings', icon: '⚙️', label: t('Settings') },
+  const tabs: { id: Tab; icon: LucideIcon; label: string }[] = [
+    { id: 'today', icon: House, label: t('Today') },
+    { id: 'timeline', icon: CalendarDays, label: t('Timeline') },
+    { id: 'checkups', icon: Stethoscope, label: t('Check-ups') },
+    { id: 'growth', icon: TrendingUp, label: t('Growth') },
+    { id: 'settings', icon: SettingsIcon, label: t('Settings') },
   ]
 
   return (
     <StoreContext.Provider value={store}>
       <UiContext.Provider value={ui}>
-        <header className="top">
-          <h1>{tabs.find((x) => x.id === tab)!.label}</h1>
-          <SyncBadge />
+        <header className="app-header">
+          <div className="app-header-inner">
+            <div className="titles">
+              {tab === 'today' && <BabyLine />}
+              <h1>{tabs.find((x) => x.id === tab)!.label}</h1>
+            </div>
+            <SyncBadge />
+          </div>
         </header>
         <main>
           {tab === 'today' && <Today />}
           {tab === 'timeline' && <Timeline />}
+          {tab === 'checkups' && <Checkups />}
           {tab === 'growth' && <Growth />}
           {tab === 'settings' && <Settings />}
         </main>
-        <nav className="tabs">
-          {tabs.map((x) => (
-            <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => setTab(x.id)}>
-              <span>{x.icon}</span>{x.label}
-            </button>
-          ))}
+        <nav className="tabbar">
+          <div className="tabbar-inner">
+            {tabs.map(({ id, icon: Icon, label }) => (
+              <button key={id} className={id === tab ? 'on' : ''} aria-current={id === tab ? 'page' : undefined} onClick={() => ui.goTo(id)}>
+                <Icon size={24} strokeWidth={id === tab ? 2.3 : 1.9} />{label}
+              </button>
+            ))}
+          </div>
         </nav>
 
-        {open?.kind === 'form' && <EventForm key={`${open.type}${open.eventId}`} type={open.type} eventId={open.eventId} onClose={close} />}
+        {open?.kind === 'form' && <EventForm key={`${open.type}${open.eventId}`} type={open.type} eventId={open.eventId} prefill={open.prefill} onClose={close} />}
         {open?.kind === 'detail' && <EventDetail eventId={open.eventId} onClose={close} />}
 
         {confirming && (
           <Sheet title={confirming.title} onClose={() => answer(false)}>
-            {confirming.message && <p>{confirming.message}</p>}
-            <div className="row">
+            {confirming.message && <p className="muted">{confirming.message}</p>}
+            <div className="btn-row">
               <button className="btn" onClick={() => answer(false)}>{t('Cancel')}</button>
               <button className={`btn ${confirming.danger ? 'danger' : 'primary'}`} onClick={() => answer(true)}>{confirming.ok}</button>
             </div>
@@ -130,6 +142,7 @@ function Main({ household }: { household: Household }) {
 
         {toast && (
           <div className="toast" key={toast.id} role="status">
+            <CheckCircle2 size={20} />
             <span>{toast.message}</span>
             {toast.undo && <button className="link" onClick={() => { toast.undo!(); setToast(null) }}>{t('Undo')}</button>}
           </div>
@@ -139,12 +152,25 @@ function Main({ household }: { household: Household }) {
   )
 }
 
+function Loading() {
+  return <div className="center"><div className="spinner" role="status" aria-label={t('Loading…')} /></div>
+}
+
+function BabyLine() {
+  const { baby } = useSnapshot()
+  const age = fmtAge(baby.birthDate)
+  return <div className="subtitle">{baby.name}{age ? ` · ${age}` : ''}</div>
+}
+
 function SyncBadge() {
   const { status } = useSnapshot()
+  const bad = !!status.error || !status.online
+  const busy = !bad && (status.syncing || status.pending > 0)
   const text = !status.online
     ? (status.pending ? t('Offline · {n} waiting', { n: status.pending }) : t('Offline'))
     : status.error ? t('Sync problem')
-    : status.syncing || status.pending ? t('Syncing…')
+    : busy ? t('Syncing…')
     : status.lastSync ? t('Synced {ago}', { ago: fmtAgo(status.lastSync) }) : ''
-  return <span className={`sync ${status.error || !status.online ? 'bad' : ''}`} title={status.error ?? ''}>{text}</span>
+  if (!text) return null
+  return <span className={`sync ${bad ? 'bad' : busy ? 'busy' : ''}`} title={status.error ?? ''}><span className="dot" />{text}</span>
 }

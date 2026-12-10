@@ -1,16 +1,11 @@
 import { locale, t } from '../i18n'
-import { readBottle, readBreastfeed, readDiaper, readGrowth, readMedication, readPump, readSleep, readSolids, readTemperature, sideMs } from '../domain/payloads'
+import { readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readPump, readSleep, readSolids, readTemperature, readVaccination, sideMs } from '../domain/payloads'
 import { startOfDay } from '../domain/rules'
 import { eventEnd, ms, type BabyEvent, type EventType } from '../domain/types'
 
-export const ICONS: Record<EventType, string> = {
-  sleep: '🌙', breastfeed: '🤱', bottle: '🍼', solids: '🥣', pump: '🫗', diaper: '🧷',
-  growth: '📏', medication: '💊', temperature: '🌡️', note: '📝',
-}
-
 export const TYPE_NAMES: Record<EventType, string> = {
   sleep: 'Sleep', breastfeed: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', pump: 'Pump', diaper: 'Diaper',
-  growth: 'Growth', medication: 'Medication', temperature: 'Temperature', note: 'Note',
+  growth: 'Growth', medication: 'Medication', temperature: 'Temperature', note: 'Note', vaccination: 'Vaccination', checkup: 'Check-up',
 }
 
 export const typeName = (type: EventType) => t(TYPE_NAMES[type])
@@ -24,6 +19,8 @@ export const OPTION_NAMES: Record<string, string> = {
   ml: 'ml', mg: 'mg', drops: 'drops', piece: 'piece',
   rectal: 'Rectal', ear: 'Ear', forehead: 'Forehead', armpit: 'Armpit',
   left: 'Left', right: 'Right',
+  sixfold: '6-in-1 (DTaP-IPV-Hib-HepB)', pneumococcal: 'Pneumococcal', rotavirus: 'Rotavirus', menB: 'Meningococcal B',
+  menC: 'Meningococcal C', mmr: 'MMR (measles, mumps, rubella)', varicella: 'Chickenpox (varicella)', mmrv: 'MMRV (MMR + chickenpox)',
 }
 export const optionName = (v: string) => t(OPTION_NAMES[v] ?? v)
 
@@ -33,6 +30,8 @@ export const fmtNum = (n: number, digits = 0) =>
   n.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 
 export const fmtTime = (t: number) => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+
+export const fmtDate = (t: number) => new Date(t).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export const fmtDateTime = (t: number) =>
   new Date(t).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -58,6 +57,19 @@ export function fmtClock(msDur: number): string {
   const s = Math.floor(Math.max(0, msDur) / 1000)
   const p = (n: number) => String(n).padStart(2, '0')
   return `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`
+}
+
+/** "3 weeks old" for the header; days for the first two weeks, weeks until two months, then months. */
+export function fmtAge(birthDate: string, now = Date.now()): string {
+  const [y, m, d] = birthDate.split('-').map(Number)
+  const days = Math.floor((startOfDay(now) - new Date(y, m - 1, d).getTime()) / 86_400_000 + 0.5)
+  if (!(days >= 0)) return ''
+  if (days < 14) return days === 1 ? t('1 day old') : t('{n} days old', { n: days })
+  if (days < 61) return t('{n} weeks old', { n: Math.floor(days / 7) })
+  const now_ = new Date(now)
+  const months = (now_.getFullYear() - y) * 12 + now_.getMonth() - (m - 1) - (now_.getDate() < d ? 1 : 0)
+  if (months < 24) return t('{n} months old', { n: months })
+  return t('{n} years old', { n: Math.floor(months / 12) })
 }
 
 export function fmtAgo(at: number, now = Date.now()): string {
@@ -105,6 +117,12 @@ export function summary(e: BabyEvent, now = Date.now()): string {
       return `${fmtNum(p.celsius, 1)} °C · ${optionName(p.method)}`
     }
     case 'note': return e.note ?? ''
+    case 'checkup': return readCheckup(e.payload).exam
+    case 'vaccination': {
+      const p = readVaccination(e.payload)
+      return [optionName(p.vaccine), p.dose ? t('dose {n}', { n: p.dose }) : '', p.product, p.batch ? t('batch {b}', { b: p.batch }) : '']
+        .filter(Boolean).join(' · ')
+    }
   }
 }
 

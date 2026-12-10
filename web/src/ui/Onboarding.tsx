@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { createBaby, initialsOf, joinBaby } from '../data/account'
 import { supabase } from '../data/supabase'
 import type { BabySex } from '../domain/types'
-import { Segmented } from './common'
+import { Field, Group, SectionHead, Segmented } from './common'
 import { ColorPicker } from './Settings'
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
@@ -35,34 +35,45 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="center">
-      <h1>{t('Welcome')}</h1>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); if (ready) submit() }}>
-        <h3>{t('About you')}</h3>
-        <label className="field"><span>{t('Your name')}</span>
-          <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t('e.g. Florian')} />
-        </label>
-        <label className="field"><span>{t('Initials')}</span>
-          <input value={initials || initialsOf(displayName)} maxLength={2} onChange={(e) => setInitials(e.target.value.toUpperCase())} />
-        </label>
-        <ColorPicker value={colorIndex} onChange={setColorIndex} />
+      <div className="brand">
+        <img src="/icon.svg" alt="" />
+        <h1>{t('Welcome')}</h1>
+      </div>
+      <form className="form" style={{ textAlign: 'left' }} onSubmit={(e) => { e.preventDefault(); if (ready) submit() }}>
+        <section>
+          <SectionHead title={t('About you')} />
+          <div className="card form">
+            <div className="fields-2">
+              <Field label={t('Your name')}>
+                <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t('e.g. Florian')} />
+              </Field>
+              <Field label={t('Initials')}>
+                <input value={initials || initialsOf(displayName)} maxLength={2} onChange={(e) => setInitials(e.target.value.toUpperCase())} />
+              </Field>
+            </div>
+            <ColorPicker value={colorIndex} onChange={setColorIndex} />
+          </div>
+        </section>
 
         <Segmented options={['create', 'join'] as const} value={mode} onChange={setMode}
           label={(m) => (m === 'create' ? t('Add our baby') : t('Join with a code'))} />
 
-        {mode === 'create' ? (
-          <>
-            <label className="field"><span>{t("Baby's name")}</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label className="field"><span>{t('Date of birth')}</span><input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} /></label>
-            <div className="field"><span>{t('Sex (for growth charts)')}</span>
-              <Segmented<BabySex> options={['female', 'male']} value={sex} onChange={setSex} label={(s) => t(s === 'female' ? 'Girl' : 'Boy')} />
-            </div>
-          </>
-        ) : (
-          <label className="field"><span>{t('Invite code from your partner')}</span>
-            <input className="code-input" value={code} maxLength={6} autoCapitalize="characters" onChange={(e) => setCode(e.target.value.toUpperCase())} />
-          </label>
-        )}
-        {error && <p className="error">{error}</p>}
+        <div className="card form">
+          {mode === 'create' ? (
+            <>
+              <Field label={t("Baby's name")}><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+              <Field label={t('Date of birth')}><input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} /></Field>
+              <Group label={t('Sex (for growth charts)')}>
+                <Segmented<BabySex> options={['female', 'male']} value={sex} onChange={setSex} label={(s) => t(s === 'female' ? 'Girl' : 'Boy')} />
+              </Group>
+            </>
+          ) : (
+            <Field label={t('Invite code from your partner')}>
+              <input className="code-input" value={code} maxLength={6} autoCapitalize="characters" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+            </Field>
+          )}
+        </div>
+        {error && <p className="error-box">{error}</p>}
         <button className="btn big primary wide" disabled={!ready || busy}>{t('Continue')}</button>
       </form>
       <button className="link" onClick={() => supabase.auth.signOut()}>{t('Sign out')}</button>
