@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarX2, ChevronDown, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
+import { CalendarDays, CalendarX2, ChevronDown, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { t } from '../i18n'
 import { highlights, weeklyReport, type Metric, type MetricKey } from '../domain/insights'
 import { addDays, daySummary, normalize, startOfDay } from '../domain/rules'
@@ -105,8 +105,12 @@ export function Timeline() {
             onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" autoComplete="off" />
           {query && <button type="button" className="icon-btn" aria-label={t('Clear search')} onClick={() => setQuery('')}><X size={15} /></button>}
         </label>
-        <input type="date" className="date-jump" aria-label={t('Go to date')} value={until ? toInput(until).slice(0, 10) : ''}
-          max={toInput(now).slice(0, 10)} onChange={(e) => jump(e.target.value)} />
+        <label className="date-jump">
+          <CalendarDays size={17} />
+          <span>{until ? fmtDate(until) : t('Date')}</span>
+          <input type="date" aria-label={t('Go to date')} value={until ? toInput(until).slice(0, 10) : ''}
+            max={toInput(now).slice(0, 10)} onChange={(e) => jump(e.target.value)} />
+        </label>
       </div>
       <div className="chips scroll">
         {FILTERS.map((f, i) => (
@@ -133,7 +137,7 @@ export function Timeline() {
             <div className="day-head">
               <h3 className="day-title">{fmtDay(day, now)}</h3>
               <div className="day-sub">
-                {t('{n} feeds', { n: s.feedCount })} · {fmtNum(s.bottleMl)} ml · {fmtDuration(s.sleepMs)} {t('sleep')} · {t('{n} diapers', { n: s.diaperCount })}
+                {t(s.feedCount === 1 ? '{n} feed' : '{n} feeds', { n: s.feedCount })}{s.bottleMl > 0 && <> · {fmtNum(s.bottleMl)} ml</>} · {fmtDuration(s.sleepMs)} {t('sleep')} · {t(s.diaperCount === 1 ? '{n} diaper' : '{n} diapers', { n: s.diaperCount })}
               </div>
             </div>
             <ul className="list">{events.map((e) => <EventRow key={e.id} e={e} now={now} />)}</ul>

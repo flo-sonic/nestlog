@@ -106,7 +106,7 @@ export function Today() {
           : <div className="card empty"><History size={28} />{t('Nothing logged in this period.')}</div>}
       </section>
 
-      {sheet?.kind === 'start' && <StartSheet type={sheet.type} nextSide={status.nextSide} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'start' && <StartSheet type={sheet.type} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'diaper' && <DiaperSheet onClose={() => setSheet(null)} />}
       {sheet?.kind === 'bottle' && <BottleSheet onClose={() => setSheet(null)} />}
       {sheet?.kind === 'more' && <MoreSheet shown={prefs.quickButtons} onClose={() => setSheet(null)} />}
@@ -169,7 +169,7 @@ function RunningTimer({ e, now, onStopAt }: { e: BabyEvent; now: number; onStopA
   )
 }
 
-function StartSheet({ type, nextSide, onClose }: { type: EventType; nextSide: Side | null; onClose: () => void }) {
+function StartSheet({ type, onClose }: { type: EventType; onClose: () => void }) {
   const [ago, setAgo] = useState(0)
   const { start } = useActions()
   const ui = useUi()
@@ -182,8 +182,8 @@ function StartSheet({ type, nextSide, onClose }: { type: EventType; nextSide: Si
       {type === 'breastfeed' ? (
         <div className="btn-row">
           {(['left', 'right'] as const).map((s) => (
-            <button key={s} className={`btn big ${s === (nextSide ?? 'left') ? 'primary' : 'surface'}`} onClick={() => go(s)}>
-              <Play size={16} fill="currentColor" />{t('Start {side}', { side: optionName(s) })}
+            <button key={s} className="btn big primary" aria-label={t('Start {side}', { side: optionName(s) })} onClick={() => go(s)}>
+              <Play size={16} fill="currentColor" />{optionName(s)}
             </button>
           ))}
         </div>
