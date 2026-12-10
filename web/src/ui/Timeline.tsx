@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { CalendarX2, ChevronDown, TrendingDown, TrendingUp } from 'lucide-react'
+import { CalendarX2, ChevronDown, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { t } from '../i18n'
 import { highlights, weeklyReport, type Metric, type MetricKey } from '../domain/insights'
-import { addDays, daySummary, startOfDay } from '../domain/rules'
+import { addDays, daySummary, normalize, startOfDay } from '../domain/rules'
 import { ms, type BabyEvent, type EventType } from '../domain/types'
 import { Avatar } from './common'
 import { useNow, useSnapshot, useStore, useUi } from './context'
-import { fmtDate, fmtDay, fmtDuration, fmtNum, fmtTime, summary, typeName } from './format'
+import { fmtDate, fmtDay, fmtDuration, fmtNum, fmtTime, summary, toInput, typeName } from './format'
 import { hueStyle, TypeIcon } from './icons'
 
 const FILTERS: { label: string; types: EventType[] | null }[] = [
@@ -15,6 +15,7 @@ const FILTERS: { label: string; types: EventType[] | null }[] = [
   { label: 'Sleep', types: ['sleep'] },
   { label: 'Diapers', types: ['diaper'] },
   { label: 'Health', types: ['growth', 'medication', 'temperature', 'vaccination', 'checkup'] },
+  { label: 'Medication', types: ['medication'] },
   { label: 'Pump', types: ['pump'] },
   { label: 'Notes', types: ['note'] },
 ]
@@ -43,33 +44,88 @@ export function EventRow({ e, now }: { e: BabyEvent; now: number }) {
   )
 }
 
+/** Text a search matches: type, the summary line (amounts, foods, medication…), the note and who logged it. */
+function searchText(e: BabyEvent, author: string | undefined): string {
+  return normalize([typeName(e.type), summary(e), e.note ?? '', author ?? ''].join(' '))
+}
+
+const SEARCH_LIMIT = 300
+
 export function Timeline() {
   const snap = useSnapshot()
+  const store = useStore()
   const now = useNow(30_000)
   const [filter, setFilter] = useState(0)
   const [days, setDays] = useState(7)
+  const [query, setQuery] = useState('')
+  /** Last day shown (local midnight); today unless the user jumped to a date. */
+  const [until, setUntil] = useState<number | null>(null)
   const types = FILTERS[filter].types
   const visible = snap.events.filter((e) => !e.deletedAt)
-  const shown = visible.filter((e) => !types || types.includes(e.type))
+  const words = normalize(query).split(/\s+/).filter(Boolean)
+  const searching = words.length > 0
+  const shown = visible.filter((e) => (!types || types.includes(e.type)) &&
+    (!searching || ((text) => words.every((w) => text.includes(w)))(searchText(e, store.member(e.createdBy)?.displayName))))
   const oldest = visible.length ? ms(visible[visible.length - 1].startedAt) : now
-  const from = addDays(startOfDay(now), -(days - 1))
+  const last = until ?? startOfDay(now)
+  const from = addDays(last, -(days - 1))
 
   const groups: { day: number; events: BabyEvent[] }[] = []
-  for (let day = startOfDay(now); day >= from; day = addDays(day, -1)) {
-    const next = addDays(day, 1)
-    const events = shown.filter((e) => ms(e.startedAt) >= day && ms(e.startedAt) < next)
-    if (events.length) groups.push({ day, events })
+  if (searching) {
+    // All matches, newest first, grouped by day.
+    for (const e of shown.slice(0, SEARCH_LIMIT)) {
+      const day = startOfDay(ms(e.startedAt))
+      const g = groups[groups.length - 1]
+      if (g?.day === day) g.events.push(e)
+      else groups.push({ day, events: [e] })
+    }
+  } else {
+    for (let day = last; day >= from; day = addDays(day, -1)) {
+      const next = addDays(day, 1)
+      const events = shown.filter((e) => ms(e.startedAt) >= day && ms(e.startedAt) < next)
+      if (events.length) groups.push({ day, events })
+    }
+  }
+
+  const jump = (value: string) => {
+    if (!value) { setUntil(null); return }
+    const [y, m, d] = value.split('-').map(Number)
+    const day = new Date(y, m - 1, d).getTime()
+    setUntil(day >= startOfDay(now) ? null : day)
+    setDays(7)
+    setQuery('')
   }
 
   return (
     <div className="screen">
+      <div className="timeline-tools">
+        <label className="search">
+          <Search size={17} />
+          <input className="bare" type="search" value={query} placeholder={t('Search entries and notes')} aria-label={t('Search entries and notes')}
+            onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" autoComplete="off" />
+          {query && <button type="button" className="icon-btn" aria-label={t('Clear search')} onClick={() => setQuery('')}><X size={15} /></button>}
+        </label>
+        <input type="date" className="date-jump" aria-label={t('Go to date')} value={until ? toInput(until).slice(0, 10) : ''}
+          max={toInput(now).slice(0, 10)} onChange={(e) => jump(e.target.value)} />
+      </div>
       <div className="chips scroll">
         {FILTERS.map((f, i) => (
           <button key={f.label} className={`chip ${i === filter ? 'on' : ''}`} onClick={() => setFilter(i)}>{t(f.label)}</button>
         ))}
       </div>
-      {filter === 0 && <WeeklyCard now={now} />}
-      {!groups.length && <div className="card empty"><CalendarX2 size={28} />{t('Nothing logged in this period.')}</div>}
+      {until != null && !searching && (
+        <div className="row-between">
+          <span className="muted small">{t('Up to {date}', { date: fmtDate(until) })}</span>
+          <button className="link small-link" onClick={() => { setUntil(null); setDays(7) }}>{t('Back to today')}</button>
+        </div>
+      )}
+      {searching && (
+        <p className="muted small">{shown.length > SEARCH_LIMIT
+          ? t('Showing the newest {n} of {total} matches.', { n: SEARCH_LIMIT, total: shown.length })
+          : t('{n} matches', { n: shown.length })}</p>
+      )}
+      {filter === 0 && !searching && until == null && <WeeklyCard now={now} />}
+      {!groups.length && <div className="card empty"><CalendarX2 size={28} />{searching ? t('No matches.') : t('Nothing logged in this period.')}</div>}
       {groups.map(({ day, events }) => {
         const s = daySummary(day, visible, now)
         return (
@@ -84,7 +140,7 @@ export function Timeline() {
           </section>
         )
       })}
-      {oldest < from && <button className="btn surface wide" onClick={() => setDays(days + 7)}>{t('Load older')}</button>}
+      {!searching && oldest < from && <button className="btn surface wide" onClick={() => setDays(days + 7)}>{t('Load older')}</button>}
     </div>
   )
 }

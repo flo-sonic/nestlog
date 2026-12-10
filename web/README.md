@@ -14,11 +14,15 @@ You don't need an Apple Developer account. Both parents add it to their iPhone h
 2. **Create the tables.** Open SQL Editor > New query, paste all of `supabase/migrations/0001_baby_log.sql`,
    and click Run. It should finish with "Success. No rows returned". Then do the same with
    `supabase/migrations/0002_grants.sql`. Without it, signing in fails with "permission denied for table members".
-   For partner notifications, also run `supabase/migrations/0003_push.sql` (see below).
+   Then run `0003_push.sql`, `0004_hardening.sql` and `0005_features.sql` the same way, in that order. 0005 adds
+   shared settings, removing caregivers, account deletion, reminders, error reports and the `backups` storage bucket.
 3. **Email sign-in.** Under Authentication > Sign In / Providers > Email, choose one:
    - Turn off **Confirm email**. This is simplest, since only the two of you will ever sign up.
    - Or leave it on, and set Authentication > URL Configuration > Site URL to your app's address
      (step 5), so the confirmation link points there.
+
+   Either way, add your app's address to Authentication > URL Configuration > **Redirect URLs**, so the link in the
+   "Forgot password?" email opens the app, where you then choose a new password.
 4. **Connect the app.** Copy `.env.example` to `.env` and fill in the values from
    Project Settings > API (or Connect): the **Project URL** and the **anon / publishable** key.
    The anon key is meant to be public. Row-level security in the SQL decides who can see what.
@@ -53,6 +57,34 @@ Home Screen; each parent turns it on under Settings > Notifications.
 
 Without these steps the app works as before and Settings says notifications aren't set up.
 
+## Reminders while the app is closed, and nightly backups (optional, about 10 minutes)
+
+Needs partner notifications (above) set up first. A small `cron` edge function, called every 5 minutes by the
+database's scheduler, sends:
+
+- **Timer still running**: a feed or pump over an hour, a sleep over 14 hours
+- **Feed due**: when a set number of hours has passed since the last feed (Settings > Notifications; off by default)
+- **Next medication dose possible**: for medications with "Notify when the next dose is possible" (Health tab)
+- **Check-ups and vaccinations**: two weeks before a U window opens, on the day it opens, and on vaccination due dates
+
+Each person chooses what they want and can set quiet hours (Settings > Notifications). The app works out what to remind
+about and keeps the server's list current; the function only sends what is due. Every night it also writes a backup
+of each baby to Storage (the last 30 are kept; restore under Settings > Backup) and tidies up. These calls also keep a
+free project from pausing while nobody opens the app.
+
+1. Pick a long random secret, e.g. `openssl rand -hex 32`.
+2. From `web/`:
+   ```
+   supabase secrets set CRON_SECRET=<secret>
+   supabase functions deploy cron --no-verify-jwt
+   supabase functions deploy notify
+   ```
+3. Open `supabase/cron.sql`, replace `<project-ref>` and `<cron-secret>`, and run it in the SQL Editor.
+   It turns on the `pg_cron` and `pg_net` extensions and schedules both jobs.
+
+Problems the function runs into (a failed push, a failed backup) appear in the app under Settings > Problems, next to
+problems from both phones.
+
 ## "Add to calendar" for the U check-ups (optional, 2 minutes)
 
 iPhones only offer "Add to Calendar" for a calendar opened from a web address, so the app hands the check-up
@@ -84,7 +116,14 @@ npm run build
 | Weekly comparison ("Night sleep down 40 min vs last week") | `src/domain/insights.ts` |
 | U1–U9 windows and the STIKO vaccination schedule | `src/domain/checkups.ts` |
 | Typed or dictated entries ("bottle 120 at 8"), parsed on the phone | `src/domain/parse.ts` |
-| Paediatrician PDF (last 14 days on one page) | `src/domain/report.ts`, `src/ui/pdf.ts` |
+| Paediatrician PDF (7, 14, 30 days or chosen dates; temperatures, medication, vaccinations) | `src/domain/report.ts`, `src/ui/pdf.ts` |
+| Trends: sleep per day on a 24-hour chart, feeds, diapers, fever curve | `src/domain/charts.ts`, `src/ui/Trends.tsx`, `src/ui/charts.tsx` |
+| Medications with dosing interval and daily maximum, "next dose from …" | `src/domain/medication.ts`, `src/ui/Medications.tsx` |
+| Foods tried and the allergen checklist (from the solids entries) | `src/domain/foods.ts`, `src/ui/Foods.tsx` |
+| Shared settings and personal preferences (quick buttons, usual amounts, notifications) | `src/domain/settings.ts` |
+| Reminders while the app is closed, nightly backups | `src/domain/schedule.ts`, `src/data/reminders.ts`, `supabase/functions/cron`, `supabase/cron.sql` |
+| Error reporting (Settings > Problems) | `src/data/errors.ts`, `supabase/functions/_shared/errors.ts` |
+| Removing caregivers, leaving, deleting the account | `supabase/migrations/0005_features.sql`, `src/ui/SettingsSections.tsx` |
 | Partner notifications | `src/data/push.ts`, `public/push-sw.js`, `supabase/functions/notify` |
 | Check-up calendar link | `src/ui/ics.ts`, `supabase/functions/calendar` |
 | German strings | `src/de.ts` |
@@ -105,9 +144,9 @@ npm run build
   timers show at the top of the Today screen instead.
 - **Your data sits on Supabase's servers** (encrypted at rest, protected by row-level security). It is not
   end-to-end encrypted the way a private iCloud share is.
-- **Backups are manual.** Use Settings > Export JSON every now and then. Import is a dry run first and never
-  creates duplicates.
-- **Free Supabase projects pause after 7 days without any requests.** Daily use keeps it awake. If it does
+- **Backups**: with the scheduled jobs set up, the server keeps a backup of each of the last 30 nights. You can also
+  export one any time (Settings > Export JSON). Import is a dry run first and never creates duplicates.
+- **Free Supabase projects pause after 7 days without any requests.** Daily use or the scheduled jobs (above) keep it awake. If it does
   pause, click Restore in the Supabase dashboard. No data is lost.
 - One baby per account (the first one you joined).
 - **Typed entries instead of Apple's on-device model.** Web apps can't use the Foundation Models framework, so a small
@@ -115,5 +154,5 @@ npm run build
   use the microphone on the iPhone keyboard. The browser's own speech recognition isn't used because on iOS it sends
   audio to Apple's servers.
 - **Web Push instead of CloudKit subscriptions** for partner notifications (see above).
-- **Check-up reminders** show in the app, and "Add to calendar" puts the U-windows into the phone's calendar with
-  a reminder two weeks ahead. There are no push reminders for these.
+- **Check-up reminders** show in the app, arrive as notifications once the scheduled jobs are set up, and "Add to
+  calendar" puts the U-windows into the phone's calendar with a reminder two weeks ahead.

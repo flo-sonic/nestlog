@@ -1,12 +1,14 @@
 // UI-level actions shared by several screens: logging with a duplicate check, timers, undo.
 
 import { t } from '../i18n'
+import { updateBabySettings, updateMemberPrefs } from '../data/account'
 import type { Store } from '../data/store'
 import { logEvent, newEvent, softDelete, startBreastfeed, startTimer, stopTimer, type LogInput } from '../domain/mutations'
 import { findDuplicates } from '../domain/rules'
 import type { Side } from '../domain/payloads'
+import { readBabySettings, readMemberPrefs, type BabySettings, type MemberPrefs } from '../domain/settings'
 import { DomainError, type EventType } from '../domain/types'
-import { useStore, useUi, type Ui } from './context'
+import { useSnapshot, useStore, useUi, type Ui } from './context'
 import { fmtTime, summary, typeName } from './format'
 import { ms } from '../domain/types'
 
@@ -37,9 +39,10 @@ export function useActions() {
   const store = useStore()
   const ui = useUi()
 
-  const log = async (input: LogInput): Promise<boolean> => {
+  /** `checked`: the caller already warned about a duplicate (e.g. the medication interval check). */
+  const log = async (input: LogInput, checked = false): Promise<boolean> => {
     const withId = { ...input, id: input.id ?? crypto.randomUUID() }
-    if (!(await confirmNotDuplicate(store, ui, withId))) return false
+    if (!checked && !(await confirmNotDuplicate(store, ui, withId))) return false
     store.apply(logEvent(withId, store.ctx()))
     ui.toast(t('{type} logged', { type: typeName(input.type) }), () => undoDelete(store, withId.id))
     return true
@@ -74,4 +77,22 @@ export function useActions() {
   }
 
   return { log, start, stop }
+}
+
+/** Shared settings of the baby and my own preferences, with savers (these need a connection). */
+export function useSettings() {
+  const snap = useSnapshot()
+  const store = useStore()
+  const settings = readBabySettings(snap.baby.settings)
+  const me = snap.members.find((m) => m.userId === store.me.userId) ?? store.me
+  const prefs = readMemberPrefs(me.prefs)
+  const saveSettings = async (next: BabySettings) => {
+    await updateBabySettings(snap.baby.id, next)
+    store.setBaby({ ...store.baby, settings: { ...next } })
+  }
+  const savePrefs = async (next: MemberPrefs) => {
+    await updateMemberPrefs(snap.baby.id, me.userId, next)
+    store.setMembers(store.members.map((m) => (m.userId === me.userId ? { ...m, prefs: { ...next } } : m)))
+  }
+  return { settings, prefs, saveSettings, savePrefs }
 }

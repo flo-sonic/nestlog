@@ -1,8 +1,10 @@
-// Data for the one-page paediatrician report: the last 14 complete days of sleep and feeds, growth
-// measurements with WHO percentiles, and medication given. All pure; the PDF is drawn in ui/pdf.ts.
+// Data for the paediatrician report: sleep and feeds per day for a chosen period (the last 14 complete days
+// by default), growth measurements with WHO percentiles, temperatures, medication and vaccinations given.
+// All pure; the PDF is drawn in ui/pdf.ts.
 
 import { ageDays, measureValue, MEASURES, percentile, type LmsTable, type Measure } from './growth'
-import { readGrowth, readMedication, type MedicationPayload } from './payloads'
+import { isFever } from './charts'
+import { readGrowth, readMedication, readTemperature, readVaccination, type MedicationPayload, type TemperatureMethod, type VaccinationPayload } from './payloads'
 import { addDays, daySummary, startOfDay } from './rules'
 import { sleepSplit } from './sleep'
 import { ms, type Baby, type BabyEvent } from './types'
@@ -40,17 +42,29 @@ export interface Report {
   growth: ReportGrowth[]
   /** Medication grouped by name, dose and unit (a daily vitamin D is one line, not fourteen). */
   medication: { payload: MedicationPayload; count: number; first: number; last: number; by: string[] }[]
+  /** Temperatures in the period, oldest first. */
+  temperatures: { at: number; celsius: number; method: TemperatureMethod; fever: boolean }[]
+  vaccinations: { at: number; payload: VaccinationPayload }[]
 }
+
+/** Periods offered in the app; any length from 1 to MAX_REPORT_DAYS works. */
+export const REPORT_PERIODS = [7, 14, 30] as const
+export const MAX_REPORT_DAYS = 92
 
 /** Most recent measurements included regardless of the period, since they're taken weeks apart. */
 export const REPORT_GROWTH = 6
 
-export function buildReport(baby: Baby, events: BabyEvent[], now = Date.now(), tables: Record<Measure, LmsTable> | null = null): Report {
+/**
+ * `period` complete days ending with the day `lastDay` falls on (default: yesterday, since today isn't over).
+ */
+export function buildReport(baby: Baby, events: BabyEvent[], now = Date.now(), tables: Record<Measure, LmsTable> | null = null,
+                            period = REPORT_DAYS, lastDay = addDays(startOfDay(now), -1)): Report {
   const visible = events.filter((e) => !e.deletedAt)
-  const to = addDays(startOfDay(now), -1)
-  const from = addDays(to, -(REPORT_DAYS - 1))
+  const count = Math.max(1, Math.min(MAX_REPORT_DAYS, Math.round(period)))
+  const to = startOfDay(lastDay)
+  const from = addDays(to, -(count - 1))
 
-  const days: ReportDay[] = Array.from({ length: REPORT_DAYS }, (_, i) => {
+  const days: ReportDay[] = Array.from({ length: count }, (_, i) => {
     const day = addDays(from, i), next = addDays(day, 1)
     const s = daySummary(day, visible, now), sl = sleepSplit(day, visible, now)
     return {
@@ -99,5 +113,14 @@ export function buildReport(baby: Baby, events: BabyEvent[], now = Date.now(), t
     }
   }
 
-  return { from, to, days, average, growth, medication }
+  const inPeriod = (e: BabyEvent) => ms(e.startedAt) >= from && ms(e.startedAt) < end
+  const byTime = (a: BabyEvent, b: BabyEvent) => ms(a.startedAt) - ms(b.startedAt)
+  const temperatures = visible.filter((e) => e.type === 'temperature' && inPeriod(e)).sort(byTime).map((e) => {
+    const p = readTemperature(e.payload)
+    return { at: ms(e.startedAt), celsius: p.celsius, method: p.method, fever: isFever(p.celsius) }
+  })
+  const vaccinations = visible.filter((e) => e.type === 'vaccination' && inPeriod(e)).sort(byTime)
+    .map((e) => ({ at: ms(e.startedAt), payload: readVaccination(e.payload) }))
+
+  return { from, to, days, average, growth, medication, temperatures, vaccinations }
 }

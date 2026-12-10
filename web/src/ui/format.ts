@@ -1,5 +1,6 @@
 import { locale, t } from '../i18n'
 import { readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readPump, readSleep, readSolids, readTemperature, readVaccination, sideMs } from '../domain/payloads'
+import { isFever } from '../domain/charts'
 import { startOfDay } from '../domain/rules'
 import { eventEnd, ms, type BabyEvent, type EventType } from '../domain/types'
 
@@ -114,7 +115,7 @@ export function summary(e: BabyEvent, now = Date.now()): string {
     }
     case 'temperature': {
       const p = readTemperature(e.payload)
-      return `${fmtNum(p.celsius, 1)} °C · ${optionName(p.method)}`
+      return [`${fmtNum(p.celsius, 1)} °C`, optionName(p.method), isFever(p.celsius) ? t('fever') : ''].filter(Boolean).join(' · ')
     }
     case 'note': return e.note ?? ''
     case 'checkup': return readCheckup(e.payload).exam

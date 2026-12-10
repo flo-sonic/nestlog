@@ -2,6 +2,15 @@
    Design tokens
    ------------------------------------------------------------------------------------------- */
 :root {
+  /* Chart series (validated for colour-blind separation against the light and dark surfaces). */
+  --c-night: #4f4fc4;
+  --c-day: #a3a3ec;
+  --c-breast: #c2477f;
+  --c-bottle: #b7792a;
+  --c-wet: #3a86d1;
+  --c-dirty: #b7792a;
+  --c-temp: #d0453a;
+  --c-dose: #8a5cc7;
   --bg: #f4f4f7;
   --surface: #ffffff;
   --surface-2: #ececf1;
@@ -46,6 +55,14 @@
 /* The theme (system / light / dark, chosen in Settings) is resolved to data-theme by src/ui/theme.ts and the
    inline script in index.html, so the dark tokens live in one place. */
 :root[data-theme='dark'] {
+  --c-night: #8f8ff7;
+  --c-day: #4e4eb4;
+  --c-breast: #e06fa3;
+  --c-bottle: #c98a3c;
+  --c-wet: #5598e0;
+  --c-dirty: #c48a3e;
+  --c-temp: #f0786c;
+  --c-dose: #b48cf0;
   color-scheme: dark;
   --bg: #0a0a0d;
   --surface: #16161b;
@@ -460,8 +477,58 @@ input.code-input { font-size: 26px; letter-spacing: 0.3em; text-align: center; t
 .brand img { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 10px 30px rgba(91, 91, 214, 0.35); }
 .brand p { color: var(--text-2); font-size: 15px; }
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--surface-3); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+/* ---------------------------------------------------------------------------------------------
+   Trends charts, timeline search, settings additions
+   ------------------------------------------------------------------------------------------- */
+.chart-title { margin: 0; font-size: 15px; font-weight: 700; }
+.chart-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px 0; }
+.chart-detail { font-size: 13.5px; color: var(--text-2); min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.chart-detail b { color: var(--text); font-weight: 650; }
+.chart .hit { fill: transparent; cursor: pointer; }
+.chart .col.on .hit { fill: var(--accent-soft); }
+.chart .track { fill: var(--surface-2); }
+.chart .running { opacity: 0.75; }
+.chart .feed-dot { fill: var(--c-bottle); stroke: var(--surface); stroke-width: 2; }
+.chart .threshold { stroke: var(--c-temp); stroke-width: 1; stroke-dasharray: 4 3; }
+.chart.fever .series { stroke: var(--c-temp); stroke-width: 2; }
+.chart.fever .dot { fill: var(--surface); stroke: var(--c-temp); stroke-width: 2; }
+.chart.fever .dot.hot { fill: var(--c-temp); stroke: var(--surface); }
+.chart .dose { fill: var(--c-dose); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart-table summary { font-size: 13px; color: var(--accent); cursor: pointer; font-weight: 600; }
+.chart-table table { margin-top: 8px; }
+.ok-text { color: var(--success); }
+.tap { cursor: pointer; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.timeline-tools { display: flex; gap: 8px; align-items: stretch; }
+.search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 6px 0 12px; min-height: 44px;
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); color: var(--text-3); }
+.search input.bare { flex: 1; min-width: 0; color: var(--text); border: 0; box-shadow: none !important; padding: 0; background: none; min-height: 44px; }
+.search input::-webkit-search-cancel-button { display: none; }
+.timeline-tools input.date-jump { width: 150px; flex: 0 0 150px; min-width: 0; }
+.choice-amount { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.tab-icon { position: relative; display: inline-flex; }
+.tab-dot { position: absolute; top: -1px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--glass-bar); }
+.allergens { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.allergen { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface);
+  box-shadow: var(--shadow-sm); font-size: 14px; min-width: 0; text-align: left; color: var(--text); }
+.allergen .grow { min-width: 0; }
+.allergen small { display: block; color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allergen.done svg { color: var(--success); }
+.allergen.warn { box-shadow: inset 0 0 0 1px var(--warn-line); background: var(--warn-bg); }
+.allergen.warn svg { color: var(--warn); }
+.allergen.todo svg { color: var(--text-3); }
+.problem { font-size: 13.5px; }
+.problem pre { white-space: pre-wrap; word-break: break-word; font-size: 11.5px; color: var(--text-2); margin: 6px 0 0; max-height: 160px; overflow: auto; }
+.reorder { display: flex; gap: 2px; }
+
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; }
+.btn.danger-text { color: var(--danger); }
+.warn-icon { color: var(--warn); flex: none; margin-top: 2px; }

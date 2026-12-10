@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Bell, Download, FileJson, LogOut, Share, Trash2, Upload, UserPlus } from 'lucide-react'
+import { useState } from 'react'
+import { Download, FileJson, LogOut, Share, Trash2, Upload, UserPlus } from 'lucide-react'
 import { t } from '../i18n'
 import { createInvite, updateBaby, updateProfile } from '../data/account'
-import { disablePush, enablePush, pushState, type PushState } from '../data/push'
+import { disablePush } from '../data/push'
 import { supabase } from '../data/supabase'
 import { backupFileName, makeBackup, parseBackup, planImport, toCsv, type ImportPlan } from '../domain/backup'
 import { restore } from '../domain/mutations'
@@ -11,6 +11,7 @@ import { Avatar, Field, Group, SectionHead, Segmented } from './common'
 import { useSnapshot, useStore, useUi } from './context'
 import { fmtDateTime, MEMBER_COLORS, summary, typeName } from './format'
 import { TypeIcon } from './icons'
+import { Account, CaregiverControls, Notifications, Problems, QuickButtons, ServerBackups } from './SettingsSections'
 import { getThemePref, setThemePref, type ThemePref } from './theme'
 
 function download(name: string, text: string, mime: string) {
@@ -45,15 +46,17 @@ export function Settings() {
   const backup = () => makeBackup(snap.baby, snap.members, snap.events, allRevisions(), me.displayName)
   const deleted = snap.events.filter((e) => e.deletedAt).sort((a, b) => b.deletedAt!.localeCompare(a.deletedAt!)).slice(0, 50)
 
-  const onImportFile = async (file: File | undefined) => {
-    if (!file) return
+  const onImportText = (text: string) => {
     setError(null)
     try {
-      const parsed = parseBackup(await file.text())
+      const parsed = parseBackup(text)
       setPlan(planImport(parsed, snap.baby.id, new Set(snap.events.map((e) => e.id)), new Set(allRevisions().map((r) => r.id))))
     } catch (err) {
       setError(t('This file is not a Baby Log backup.') + ` (${(err as Error).message})`)
     }
+  }
+  const onImportFile = async (file: File | undefined) => {
+    if (file) onImportText(await file.text())
   }
 
   return (
@@ -121,6 +124,7 @@ export function Settings() {
         ) : (
           <button className="btn surface wide" disabled={busy} onClick={() => run(async () => setInvite(await createInvite(snap.baby.id)))}><UserPlus size={18} />{t('Invite partner')}</button>
         )}
+        <CaregiverControls invite={invite} />
         </div>
       </section>
 
@@ -130,12 +134,14 @@ export function Settings() {
           label={(v) => t(v === 'system' ? 'Automatic' : v === 'light' ? 'Light' : 'Dark')} />
       </section>
 
+      <QuickButtons />
+
       <Notifications />
 
       <section className="group">
         <SectionHead title={t('Backup')} />
         <div className="stack">
-        <p className="hint">{t('Your data is stored in your Supabase project. Export a backup now and then and keep it somewhere safe.')}</p>
+        <p className="hint">{t('The server keeps a backup of the last 30 nights (once the scheduled jobs are set up). You can also export one yourself and keep it somewhere safe.')}</p>
         <div className="stack">
           <button className="btn surface" onClick={() => download(backupFileName(Date.now(), me.initials), JSON.stringify(backup(), null, 2), 'application/json')}><FileJson size={18} />{t('Export JSON')}</button>
           <button className="btn surface" onClick={() => download(backupFileName(Date.now(), me.initials, 'csv'), toCsv(backup()), 'text/csv')}><Download size={18} />{t('Export CSV')}</button>
@@ -144,6 +150,7 @@ export function Settings() {
           <Upload size={18} />{t('Import JSON backup…')}
           <input type="file" accept="application/json,.json" onChange={(e) => { onImportFile(e.target.files?.[0]); e.target.value = '' }} />
         </label>
+        <ServerBackups onPick={onImportText} />
         {plan && (
           <div className="banner">
             <p className="banner-msg">{t('{n} new entries and {r} history items will be added; {e} entries already exist and stay unchanged.', {
@@ -182,6 +189,10 @@ export function Settings() {
         )}
       </section>
 
+      <Problems />
+
+      <Account />
+
       <section className="group stack">
         <SyncInfo />
         <button className="btn danger wide" onClick={async () => {
@@ -213,44 +224,5 @@ function SyncInfo() {
       {status.pending ? ` · ${t('{n} changes waiting', { n: status.pending })}` : ''}
       {status.error ? ` · ${status.error}` : ''}
     </p>
-  )
-}
-
-function Notifications() {
-  const snap = useSnapshot()
-  const [state, setState] = useState<PushState | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => { pushState().then(setState, () => setState('unsupported')) }, [])
-  if (!state) return null
-  const toggle = async (on: boolean) => {
-    setError(null)
-    try {
-      if (on) setState(await enablePush(snap.baby.id))
-      else { await disablePush(); setState('off') }
-    } catch (err) {
-      setError((err as Error).message)
-    }
-  }
-  const hint = {
-    unconfigured: t('Notifications are not set up for this installation yet (see the README).'),
-    unsupported: t('On iPhone, notifications need iOS 16.4 or later and Baby Log added to the Home Screen.'),
-    denied: t('Notifications are turned off for Baby Log in the iPhone settings.'),
-    off: t('Get a notification when your partner logs something or starts a timer.'),
-    on: t('Get a notification when your partner logs something or starts a timer.'),
-  }[state]
-  return (
-    <section className="group">
-      <SectionHead title={t('Notifications')} />
-      <div className="stack">
-        {(state === 'on' || state === 'off') && (
-          <label className="toggle">
-            <span className="row"><Bell size={18} />{t('Partner activity')}</span>
-            <input type="checkbox" checked={state === 'on'} onChange={(e) => toggle(e.target.checked)} />
-          </label>
-        )}
-        <p className="hint">{hint}</p>
-        {error && <p className="error-box">{error}</p>}
-      </div>
-    </section>
   )
 }

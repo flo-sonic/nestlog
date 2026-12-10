@@ -1,7 +1,8 @@
 // Partner notifications via Web Push. On iPhone this needs iOS 16.4+ and the app added to the Home Screen.
 // The server side is supabase/functions/notify; subscriptions live in push_subscriptions (0003_push.sql).
 
-import { locale } from '../i18n'
+import { lang } from '../i18n'
+import { reportError } from './errors'
 import { supabase } from './supabase'
 
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
@@ -36,7 +37,7 @@ export async function enablePush(babyId: string): Promise<PushState> {
   const j = sub.toJSON()
   const { error } = await supabase.from('push_subscriptions').upsert({
     endpoint: sub.endpoint, baby_id: babyId, p256dh: j.keys!.p256dh, auth: j.keys!.auth,
-    lang: locale.toLowerCase().startsWith('de') ? 'de' : 'en',
+    lang,
   }, { onConflict: 'endpoint' })
   if (error) throw error
   return 'on'
@@ -53,5 +54,5 @@ export async function disablePush(): Promise<void> {
 /** Asks the server to tell the partner about entries this phone just uploaded. Best effort. */
 export function notifyPartner(items: { eventId: string; action: 'created' | 'timerStopped' }[]): void {
   if (!VAPID || !items.length) return
-  supabase.functions.invoke('notify', { body: { items } }).catch(() => {})
+  supabase.functions.invoke('notify', { body: { items } }).then(({ error }) => { if (error) reportError('push', error) }, (err) => reportError('push', err))
 }

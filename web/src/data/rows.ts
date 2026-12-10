@@ -32,9 +32,9 @@ export const revisionFromRow = (r: Row): Revision => ({
 
 export const memberFromRow = (r: Row): Member => ({
   babyId: r.baby_id, userId: r.user_id, displayName: r.display_name, initials: r.initials,
-  colorIndex: r.color_index, role: r.role, joinedAt: r.joined_at,
+  colorIndex: r.color_index, role: r.role, joinedAt: r.joined_at, prefs: r.prefs ?? {},
 })
 
 export const babyFromRow = (r: Row): Baby => ({
-  id: r.id, name: r.name, birthDate: r.birth_date, sex: r.sex, createdAt: r.created_at,
+  id: r.id, name: r.name, birthDate: r.birth_date, sex: r.sex, createdAt: r.created_at, settings: r.settings ?? {},
 })
