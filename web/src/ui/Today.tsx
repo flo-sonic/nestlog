@@ -11,7 +11,7 @@ import { predictNextSleep } from '../domain/sleep'
 import { daySummary, isForgotten, todayStatus } from '../domain/rules'
 import { isTimed, ms, type BabyEvent, type EventType } from '../domain/types'
 import { useActions, useSettings } from './actions'
-import { Avatar, Group, SectionHead, Segmented, Sheet, TimeChips } from './common'
+import { Avatar, DateInput, Group, SectionHead, Segmented, Sheet, TimeChips } from './common'
 import { useNow, useSnapshot, useStore, useUi } from './context'
 import { fmtAgo, fmtClock, fmtDate, fmtDateTime, fmtDuration, fmtNum, fmtTime, fromInput, optionName, summary, toInput, typeName } from './format'
 import { hueStyle, TypeIcon } from './icons'
@@ -285,7 +285,7 @@ function StopAtSheet({ id, onClose }: { id: string; onClose: () => void }) {
           <button key={m} type="button" onClick={() => setValue(toInput(Date.now() - m * 60_000))}>−{m} {t('min')}</button>
         ))}
       </div>
-      <input type="datetime-local" value={value} aria-label={t('Stopped at…')} onChange={(ev) => setValue(ev.target.value)} />
+      <DateInput type="datetime-local" value={value} aria-label={t('Stopped at…')} onChange={setValue} />
       {invalid && <p className="error-box">{t('The end must be after the start and not in the future.')}</p>}
       <button className="btn big primary wide" disabled={invalid} onClick={() => { stop(id, at); onClose() }}>{t('Stop')}</button>
     </Sheet>

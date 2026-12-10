@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react'
 import { ChevronDown, X } from 'lucide-react'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import type { Member } from '../domain/types'
 import { MEMBER_COLORS } from './format'
 
@@ -42,6 +42,33 @@ export function Avatar({ member }: { member: Member | undefined }) {
 }
 
 /** Labelled form field. */
+type DateKind = 'date' | 'datetime-local' | 'time'
+
+function fmtDateValue(type: DateKind, v: string): string {
+  if (type === 'time') return v.slice(0, 5)
+  const [day, time = ''] = v.split('T')
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y, m - 1, d).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return type === 'date' ? date : `${date}, ${time.slice(0, 5)}`
+}
+
+/** Date/time field that draws its own value, with the native input laid invisibly over it so a tap still opens the
+ *  system picker. iOS Safari pins the native value to the top of the box whatever the CSS says, so it can't be
+ *  aligned with the text inputs any other way. */
+export function DateInput({ type, value, onChange, ...rest }: { type: DateKind; value: string; onChange: (v: string) => void }
+  & Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'>) {
+  return (
+    <div className={`input date-input${rest.disabled ? ' disabled' : ''}`}>
+      <span className={value ? undefined : 'unset'}>{value ? fmtDateValue(type, value) : '–'}</span>
+      <input {...rest} type={type} value={value} onChange={(e) => onChange(e.target.value)}
+        onClick={(e) => {
+          // Touch browsers open the picker on tap anyway; with a mouse the invisible input needs a nudge.
+          if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker() } catch { /* unsupported */ }
+        }} />
+    </div>
+  )
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="field">

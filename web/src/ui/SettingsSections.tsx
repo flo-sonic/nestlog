@@ -12,7 +12,7 @@ import { supabase } from '../data/supabase'
 import { QUICK_MAX, type NotifyKind } from '../domain/settings'
 import { EVENT_TYPES, type EventType } from '../domain/types'
 import { useSettings } from './actions'
-import { Field, SectionHead } from './common'
+import { DateInput, Field, SectionHead } from './common'
 import { useSnapshot, useStore, useUi } from './context'
 import { fmtDate, fmtDateTime, parseNum, typeName } from './format'
 import { TypeIcon } from './icons'
@@ -220,8 +220,8 @@ export function Notifications() {
             </label>
             {draft.quiet && (
               <div className="fields-2">
-                <Field label={t('From')}><input type="time" value={draft.quietFrom} onChange={(e) => setDraft({ ...draft, quietFrom: e.target.value })} /></Field>
-                <Field label={t('To')}><input type="time" value={draft.quietTo} onChange={(e) => setDraft({ ...draft, quietTo: e.target.value })} /></Field>
+                <Field label={t('From')}><DateInput type="time" value={draft.quietFrom} onChange={(v) => setDraft({ ...draft, quietFrom: v })} /></Field>
+                <Field label={t('To')}><DateInput type="time" value={draft.quietTo} onChange={(v) => setDraft({ ...draft, quietTo: v })} /></Field>
               </div>
             )}
             <button className="btn primary" disabled={busy || !feedOk} onClick={() => run(async () => {

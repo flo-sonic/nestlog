@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { createBaby, initialsOf, joinBaby } from '../data/account'
 import { supabase } from '../data/supabase'
 import type { BabySex } from '../domain/types'
-import { Field, Group, SectionHead, Segmented } from './common'
+import { DateInput, Field, Group, SectionHead, Segmented } from './common'
 import { ColorPicker } from './Settings'
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
@@ -62,7 +62,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {mode === 'create' ? (
             <>
               <Field label={t("Baby's name")}><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-              <Field label={t('Date of birth')}><input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} /></Field>
+              <Field label={t('Date of birth')}><DateInput type="date" value={birthDate} onChange={setBirthDate} /></Field>
               <Group label={t('Sex (for growth charts)')}>
                 <Segmented<BabySex> options={['female', 'male']} value={sex} onChange={setSex} label={(s) => t(s === 'female' ? 'Girl' : 'Boy')} />
               </Group>
