@@ -142,8 +142,38 @@ async function backupAll(admin: Admin) {
     }
   }
 
+  const removed = await removeOrphanedBackups(admin)
+
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
   await admin.from('scheduled_notifications').delete().not('sent_at', 'is', null).lt('fire_at', weekAgo)
   await admin.from('error_reports').delete().lt('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
-  return { babies: babies?.length ?? 0, backedUp: ok }
+  return { babies: babies?.length ?? 0, backedUp: ok, removedBackupsOf: removed }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Deletes the backups of babies that no longer exist (the last caregiver left or deleted their account), so
+ * deleting really deletes everything. Each folder's baby is looked up on its own before anything is removed:
+ * a failed lookup skips the folder rather than risk deleting the backups of a baby that still exists.
+ */
+async function removeOrphanedBackups(admin: Admin): Promise<number> {
+  const folders: string[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await admin.storage.from('backups').list('', { limit: PAGE, offset })
+    if (error) throw error
+    folders.push(...data.map((f: { name: string }) => f.name).filter((n: string) => UUID.test(n)))
+    if (data.length < PAGE) break
+  }
+  let removed = 0
+  for (const id of folders) {
+    const { data: baby, error } = await admin.from('babies').select('id').eq('id', id).maybeSingle()
+    if (error || baby) continue
+    const { data: files, error: listError } = await admin.storage.from('backups').list(id, { limit: PAGE })
+    if (listError || !files?.length) continue
+    const { error: removeError } = await admin.storage.from('backups').remove(files.map((f: { name: string }) => `${id}/${f.name}`))
+    if (removeError) await logError(admin, null, 'Removing backups of a deleted baby failed', removeError)
+    else removed++
+  }
+  return removed
 }

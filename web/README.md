@@ -94,6 +94,40 @@ supabase functions deploy calendar --no-verify-jwt
 ```
 Without it the link on the Check-ups screen opens an error page.
 
+## Security
+
+**Database fixes.** Run `supabase/migrations/0007_security_fixes.sql` in the SQL Editor after the other migrations
+(on a new project too). It makes invite codes single-use, deletes a baby's open codes when someone is removed or
+leaves, and only accepts push subscriptions from the browsers' real push services. If you set up reminders and
+backups, also redeploy the cron function, which now deletes the backups of babies that no longer exist:
+`supabase functions deploy cron --no-verify-jwt`.
+
+**Bot protection (recommended, about 5 minutes).** A Cloudflare Turnstile check on sign-in, sign-up and "Forgot
+password?" stops scripts from mass-creating accounts or trying passwords. It is free, sets no cookies, and usually
+passes without anyone having to click anything.
+
+1. In the Cloudflare dashboard, open Turnstile > Add widget. Add your app's domain (and `localhost` if you want it
+   in development), choose **Managed**, and create it.
+2. Add `VITE_TURNSTILE_SITE_KEY=<site key>` to `.env` and to your host's environment variables, and deploy.
+3. **Only after that deploy is live:** in Supabase, open Authentication > Attack Protection, turn on
+   **Enable Captcha protection**, choose Turnstile, and paste the **secret key**. Turning it on before the new
+   app is live locks everyone out of signing in.
+
+**Passwords.** In Authentication > Providers > Email (or Sign In / Providers > Email):
+
+- **Minimum password length: 12** (the app asks for the same, `PASSWORD_MIN` in `src/ui/Auth.tsx`). Existing
+  shorter passwords still sign in; only new ones must be longer.
+- **Secure password change: on**, but only once this version of the app is live. Someone who signed in more than a
+  day ago then gets a code by email before Settings > Change password works, so a phone left unlocked can't be used
+  to take over the account. Older versions of the app have no field for that code.
+- **Prevent use of leaked passwords: on**, if your plan has it (Pro and up).
+
+Changing the password, in Settings or through "Forgot password?", signs out every other device.
+
+`vercel.json` already allows Turnstile's script and frame (`challenges.cloudflare.com`) in the Content-Security-Policy;
+on another host, add the same. Without a site key the app shows no check, which only works while captcha protection
+is off in Supabase.
+
 ## Development
 
 ```
