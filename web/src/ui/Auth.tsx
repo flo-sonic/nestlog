@@ -63,9 +63,12 @@ export function Auth({ notice }: { notice?: string | null }) {
 /** Shown after opening the link from the password-reset email (the link signs in for this one purpose). */
 export function NewPassword({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const mismatch = repeat !== '' && repeat !== password
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async () => {
+    if (password !== repeat) { setError(t("The passwords don't match.")); return }
     setBusy(true); setError(null)
     const { error } = await supabase.auth.updateUser({ password })
     setBusy(false)
@@ -82,9 +85,13 @@ export function NewPassword({ onDone }: { onDone: () => void }) {
         <Field label={t('New password')}>
           <input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
+        <Field label={t('Repeat new password')}>
+          <input type="password" autoComplete="new-password" minLength={8} required value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+        </Field>
         <p className="muted small">{t('At least 8 characters.')}</p>
+        {mismatch && !error && <p className="error-box">{t("The passwords don't match.")}</p>}
         {error && <p className="error-box">{error}</p>}
-        <button className="btn big primary wide" disabled={busy}>{t('Save new password')}</button>
+        <button className="btn big primary wide" disabled={busy || mismatch}>{t('Save new password')}</button>
       </form>
     </div>
   )
