@@ -6,7 +6,7 @@ import { loadTables } from '../domain/growth'
 import { buildReport, MAX_REPORT_DAYS, REPORT_PERIODS } from '../domain/report'
 import { addDays, startOfDay } from '../domain/rules'
 import { ms } from '../domain/types'
-import { Field, SectionHead, Segmented } from './common'
+import { DateInput, Field, SectionHead, Segmented } from './common'
 import { Foods } from './Foods'
 import { MedicationManager } from './Medications'
 import { useNow, useSnapshot, useUi } from './context'
@@ -89,8 +89,8 @@ export function Checkups() {
           label={(p) => (p === 'custom' ? t('Dates') : t('{n} days', { n: p }))} />
         {custom && (
           <div className="fields-2">
-            <Field label={t('From')}><input type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
-            <Field label={t('To')}><input type="date" value={range.to} min={range.from} max={toInput(now).slice(0, 10)} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
+            <Field label={t('From')}><DateInput type="date" value={range.from} max={range.to} onChange={(v) => setRange({ ...range, from: v })} /></Field>
+            <Field label={t('To')}><DateInput type="date" value={range.to} min={range.from} max={toInput(now).slice(0, 10)} onChange={(v) => setRange({ ...range, to: v })} /></Field>
           </div>
         )}
         {!rangeOk && <p className="error-box">{t('Choose up to {n} days, ending today at the latest.', { n: MAX_REPORT_DAYS })}</p>}

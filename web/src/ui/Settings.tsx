@@ -7,7 +7,7 @@ import { supabase } from '../data/supabase'
 import { backupFileName, makeBackup, parseBackup, planImport, toCsv, type ImportPlan } from '../domain/backup'
 import { restore } from '../domain/mutations'
 import { ms, type Baby, type BabySex, type Revision } from '../domain/types'
-import { Avatar, Field, Group, SectionHead, Segmented } from './common'
+import { Avatar, DateInput, Field, Group, SectionHead, Segmented } from './common'
 import { useSnapshot, useStore, useUi } from './context'
 import { fmtDateTime, MEMBER_COLORS, summary, typeName } from './format'
 import { TypeIcon } from './icons'
@@ -87,7 +87,7 @@ export function Settings() {
         <SectionHead title={t('Baby')} />
         <div className="card">
         <Field label={t('Name')}><input value={baby.name} onChange={(e) => setBaby({ ...baby, name: e.target.value })} /></Field>
-        <Field label={t('Date of birth')}><input type="date" value={baby.birthDate} onChange={(e) => setBaby({ ...baby, birthDate: e.target.value })} /></Field>
+        <Field label={t('Date of birth')}><DateInput type="date" value={baby.birthDate} onChange={(v) => setBaby({ ...baby, birthDate: v })} /></Field>
         <Group label={t('Sex (for growth charts)')}>
           <Segmented<BabySex> options={['female', 'male']} value={baby.sex} onChange={(sex) => setBaby({ ...baby, sex })} label={(s) => t(s === 'female' ? 'Girl' : 'Boy')} />
         </Group>

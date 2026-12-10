@@ -121,19 +121,18 @@ h3 { margin: 0; }
   -webkit-appearance: none; appearance: none; transition: border-color 0.15s, box-shadow 0.15s;
 }
 textarea { padding: 12px 14px; resize: vertical; line-height: 1.4; }
-/* iOS Safari pins the value of date/time inputs to the top of the box and ignores line-height and flex centring
-   there. So the value box gets a fixed 22px line and the input equal top/bottom padding that fills it up to the
-   control height (48 = 22 + 2 × 12 + 2px border); that centres it no matter how the engine aligns it. iOS also
-   centres the value horizontally and gives it a margin; reset both so dates start at the same x as text. */
-input[type='date'], input[type='datetime-local'], input[type='time'] {
-  height: var(--tap); line-height: 22px; text-align: left;
-  padding-top: calc((var(--tap) - 24px) / 2); padding-bottom: calc((var(--tap) - 24px) / 2);
-}
-input::-webkit-date-and-time-value { text-align: left; margin: 0; padding: 0; height: 22px; min-height: 22px; line-height: 22px; }
-input::-webkit-datetime-edit, input::-webkit-datetime-edit-fields-wrapper { padding: 0; margin: 0; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 input:disabled, select:disabled { opacity: 0.55; }
+
+/* DateInput: our own text in a normal input box, the native date/time input invisible on top of it. */
+.date-input { position: relative; display: flex; align-items: center; cursor: pointer; }
+.date-input > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.date-input > span.unset { color: var(--text-3); }
+.date-input > input, .date-input > input:disabled { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
+  border: 0; opacity: 0; cursor: pointer; }
+.date-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.date-input.disabled { opacity: 0.55; cursor: default; }
 
 .select { position: relative; min-width: 0; }
 .select select { padding-right: 40px; cursor: pointer; text-overflow: ellipsis; }

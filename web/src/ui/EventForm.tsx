@@ -15,7 +15,7 @@ import { ageDays } from '../domain/growth'
 import { findMedication } from '../domain/medication'
 import { bottleChoices } from '../domain/settings'
 import { useActions, useSettings } from './actions'
-import { Field, Group, Segmented, Select, Sheet } from './common'
+import { DateInput, Field, Group, Segmented, Select, Sheet } from './common'
 import { useStore, useUi } from './context'
 import { fromInput, fmtNum, optionName, parseNum, toInput, typeName } from './format'
 import { confirmDose } from './Medications'
@@ -188,11 +188,11 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
       <form id="event-form" className="form" onSubmit={(e) => { e.preventDefault(); save() }}>
         <div className="stack">
           <Field label={timed ? t('Start') : type === 'checkup' || type === 'vaccination' ? t('Date') : t('Time')}>
-            <input type="datetime-local" value={d.start} disabled={running && type === 'breastfeed'} onChange={(e) => set('start', e.target.value)} />
+            <DateInput type="datetime-local" value={d.start} disabled={running && type === 'breastfeed'} onChange={(v) => set('start', v)} />
           </Field>
           {showEnd && (
             <Field label={t('End')}>
-              <input type="datetime-local" value={d.end} onChange={(e) => set('end', e.target.value)} />
+              <DateInput type="datetime-local" value={d.end} onChange={(v) => set('end', v)} />
             </Field>
           )}
         </div>
