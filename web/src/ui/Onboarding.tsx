@@ -19,7 +19,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null)
 
   const profile = { displayName: displayName.trim(), initials: (initials || initialsOf(displayName)).toUpperCase(), colorIndex }
-  const ready = profile.displayName && profile.initials && (mode === 'create' ? name.trim() && birthDate : code.trim().length === 6)
+  const ready = profile.displayName && profile.initials && (mode === 'create' ? name.trim() && birthDate : code.replace(/[^A-Za-z0-9]/g, '').length === 10)
 
   const submit = async () => {
     setBusy(true); setError(null)
@@ -69,7 +69,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </>
           ) : (
             <Field label={t('Invite code from your partner')}>
-              <input className="code-input" value={code} maxLength={6} autoCapitalize="characters" onChange={(e) => setCode(e.target.value.toUpperCase())} />
+              <input className="code-input" value={code} maxLength={12} autoCapitalize="characters" onChange={(e) => setCode(e.target.value.toUpperCase())} />
             </Field>
           )}
         </div>
