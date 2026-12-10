@@ -101,7 +101,7 @@ export function Timeline() {
       <div className="timeline-tools">
         <label className="search">
           <Search size={17} />
-          <input className="bare" type="search" value={query} placeholder={t('Search entries and notes')} aria-label={t('Search entries and notes')}
+          <input className="bare" type="search" value={query} placeholder={t('Search')} aria-label={t('Search')}
             onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" autoComplete="off" />
           {query && <button type="button" className="icon-btn" aria-label={t('Clear search')} onClick={() => setQuery('')}><X size={15} /></button>}
         </label>
