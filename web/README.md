@@ -14,7 +14,7 @@ You don't need an Apple Developer account. Both parents add it to their iPhone h
 2. **Create the tables.** Open SQL Editor > New query, paste all of `supabase/migrations/0001_baby_log.sql`,
    and click Run. It should finish with "Success. No rows returned". Then do the same with
    `supabase/migrations/0002_grants.sql`. Without it, signing in fails with "permission denied for table members".
-   Then run `0003_push.sql`, `0004_hardening.sql` and `0005_features.sql` the same way, in that order. 0005 adds
+   Then run `0003_push.sql`, `0004_hardening.sql`, `0005_features.sql` and `0006_service_role_grants.sql` the same way, in that order. 0005 adds
    shared settings, removing caregivers, account deletion, reminders, error reports and the `backups` storage bucket.
 3. **Email sign-in.** Under Authentication > Sign In / Providers > Email, choose one:
    - Turn off **Confirm email**. This is simplest, since only the two of you will ever sign up.
