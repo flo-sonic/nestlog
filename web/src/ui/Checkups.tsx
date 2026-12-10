@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { CalendarPlus, Check, FileText, Plus } from 'lucide-react'
 import { t } from '../i18n'
 import { doseSchedule, examSchedule, type DoseStatus, type ExamStatus } from '../domain/checkups'
@@ -9,7 +9,7 @@ import { SectionHead } from './common'
 import { useNow, useSnapshot, useUi } from './context'
 import { shareOrDownload } from './files'
 import { fmtDate, optionName } from './format'
-import { checkupCalendar } from './ics'
+import { calendarLink, checkupCalendar } from './ics'
 import { reportPdf } from './pdf'
 import { EventRow } from './Timeline'
 
@@ -40,6 +40,14 @@ export function Checkups() {
   const vaccinations = visible.filter((e) => e.type === 'vaccination')
   const groups = [...new Set(doses.map((d) => d.dueAt))].map((dueAt) => doses.filter((d) => d.dueAt === dueAt))
   const future = exams.filter((x) => x.state !== 'done' && x.state !== 'missed')
+  const calendarKey = `${baby.id}|${baby.name}|${future.map((x) => `${x.exam}${x.from}`).join()}`
+  const [calendarUrl, setCalendarUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setCalendarUrl(null)
+    if (future.length) calendarLink(checkupCalendar(baby, future)).then((url) => { if (live) setCalendarUrl(url) }, () => {})
+    return () => { live = false }
+  }, [calendarKey]) // the key captures everything the calendar depends on
 
   const pdf = async () => {
     setBusy(true); setError(null)
@@ -70,11 +78,13 @@ export function Checkups() {
 
       <section>
         <SectionHead title={t('Check-ups (Gelbes Heft)')}>
-          {future.length > 0 && (
+          {future.length > 0 && (calendarUrl ? (
+            <a className="link small-link" href={calendarUrl}><CalendarPlus size={16} />{t('Add to calendar')}</a>
+          ) : (
             <button className="link small-link" onClick={() => shareOrDownload('baby-log-check-ups.ics', checkupCalendar(baby, future))}>
               <CalendarPlus size={16} />{t('Add to calendar')}
             </button>
-          )}
+          ))}
         </SectionHead>
         <ul className="list">
           {exams.map((x) => (
