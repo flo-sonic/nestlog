@@ -10,10 +10,15 @@ import {
 } from '../domain/payloads'
 import { newEvent, type LogInput } from '../domain/mutations'
 import { iso, ms, type BabyEvent, type EventType } from '../domain/types'
-import { useActions } from './actions'
+import { FEVER_C } from '../domain/charts'
+import { ageDays } from '../domain/growth'
+import { findMedication } from '../domain/medication'
+import { bottleChoices } from '../domain/settings'
+import { useActions, useSettings } from './actions'
 import { Field, Group, Segmented, Select, Sheet } from './common'
 import { useStore, useUi } from './context'
-import { fromInput, optionName, parseNum, toInput, typeName } from './format'
+import { fromInput, fmtNum, optionName, parseNum, toInput, typeName } from './format'
+import { confirmDose } from './Medications'
 
 interface Draft {
   start: string; end: string; note: string; amountMl: string
@@ -136,6 +141,7 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
   const store = useStore()
   const ui = useUi()
   const { log } = useActions()
+  const { settings } = useSettings()
   const original = eventId ? store.event(eventId) : undefined
   const [d, setD] = useState<Draft>(() => draftOf(original ?? (prefill ? newEvent(prefill, store.ctx()) : undefined), type))
   const [error, setError] = useState<string | null>(null)
@@ -165,9 +171,12 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
       store.apply(m)
       if (m) ui.toast(t('Saved'))
       onClose()
-    } else if (await log({ type, ...b })) {
-      onClose()
+      return
     }
+    // A medication with dosing rules gets the interval / daily maximum check instead of the generic one.
+    const def = type === 'medication' ? findMedication(settings.medications, d.medName) : undefined
+    if (def && !(await confirmDose(ui, def, store.getSnapshot().events, b.startedAt))) return
+    if (await log({ type, ...b }, !!def)) onClose()
   }
 
   const timed = type === 'sleep' || type === 'breastfeed' || type === 'pump'
@@ -207,7 +216,7 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
             <div className="stack">
               {text('amountMl', t('Amount (ml)'), 'numeric')}
               <div className="segmented">
-                {[60, 90, 120, 150, 180].map((v) => (
+                {bottleChoices(settings, store.getSnapshot().events).map((v) => (
                   <button key={v} type="button" className={d.amountMl === String(v) ? 'on' : ''} onClick={() => set('amountMl', String(v))}>{v}</button>
                 ))}
               </div>
@@ -249,6 +258,14 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
         )}
         {type === 'medication' && (
           <>
+            {settings.medications.length > 0 && (
+              <div className="chips">
+                {settings.medications.map((m) => (
+                  <button key={m.id} type="button" className={`chip ${d.medName.trim().toLowerCase() === m.name.toLowerCase() ? 'on' : ''}`}
+                    onClick={() => setD((x) => ({ ...x, medName: m.name, dose: m.dose != null ? String(m.dose) : x.dose, unit: m.unit }))}>{m.name}</button>
+                ))}
+              </div>
+            )}
             {text('medName', t('Name'), 'text')}
             <div className="fields-2">
               {text('dose', t('Dose'))}
@@ -259,12 +276,21 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
           </>
         )}
         {type === 'temperature' && (
-          <div className="fields-2">
-            {text('celsius', t('Temperature (°C)'))}
-            <Field label={t('Method')}>
-              <Select value={d.method} options={TEMPERATURE_METHODS} onChange={(v) => set('method', v)} label={optionName} />
-            </Field>
-          </div>
+          <>
+            <div className="fields-2">
+              {text('celsius', t('Temperature (°C)'))}
+              <Field label={t('Method')}>
+                <Select value={d.method} options={TEMPERATURE_METHODS} onChange={(v) => set('method', v)} label={optionName} />
+              </Field>
+            </div>
+            {parseNum(d.celsius) >= FEVER_C && parseNum(d.celsius) <= 45 && (
+              <p className="warn-text">
+                {ageDays(store.baby.birthDate, Date.now()) < 91
+                  ? t('Fever ({c} °C). Babies under 3 months with a fever should be seen by a doctor straight away.', { c: fmtNum(parseNum(d.celsius), 1) })
+                  : t('Fever ({c} °C).', { c: fmtNum(parseNum(d.celsius), 1) })}
+              </p>
+            )}
+          </>
         )}
 
         {type === 'checkup' && (

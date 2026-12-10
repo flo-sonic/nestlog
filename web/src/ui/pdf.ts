@@ -1,4 +1,4 @@
-// Draws the one-page paediatrician report (A4) from domain/report.ts. jsPDF is loaded on demand so it
+// Draws the paediatrician report (A4; one page for 14 days, more for longer periods) from domain/report.ts. jsPDF is loaded on demand so it
 // doesn't weigh on app start-up.
 
 import { locale, t } from '../i18n'
@@ -34,7 +34,14 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
     doc.setTextColor(...(opts.color ?? INK))
     doc.text(s, x, y, { align: opts.align ?? 'left' })
   }
+  /** Starts a new page when the next `h` mm don't fit. */
+  const ensure = (h: number) => {
+    if (y + h <= BOTTOM) return
+    doc.addPage()
+    y = MARGIN + 4
+  }
   const section = (title: string) => {
+    ensure(20)
     y += 8
     text(title.toUpperCase(), MARGIN, 8.5, { bold: true, color: ACCENT })
     y += 1.8
@@ -57,6 +64,7 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
     doc.line(MARGIN, y, MARGIN + WIDTH, y)
     y += 4
     rows.forEach((row, n) => {
+      ensure(5.4)
       if (row.bold) {
         doc.setFillColor(236, 236, 248)
         doc.rect(MARGIN, y - 3.6, WIDTH, 5.4, 'F')
@@ -75,7 +83,7 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
   y += 7
   text(`${baby.name} · ${t('born {date}', { date: fmtDate(Date.parse(baby.birthDate + 'T12:00:00')) })} · ${fmtAge(baby.birthDate, now)} · ${t(baby.sex === 'female' ? 'Girl' : 'Boy')}`, MARGIN, 10.5)
   y += 5
-  text(`${t('Last {n} days: {from} – {to}', { n: r.days.length, from: fmtDate(r.from), to: fmtDate(r.to) })} · ${t('created {date}', { date: fmtDate(now) })}`, MARGIN, 8.5, { color: MUTED })
+  text(`${t('{n} days: {from} – {to}', { n: r.days.length, from: fmtDate(r.from), to: fmtDate(r.to) })} · ${t('created {date}', { date: fmtDate(now) })}`, MARGIN, 8.5, { color: MUTED })
 
   // Growth -------------------------------------------------------------------------------------
   section(t('Growth (WHO percentiles)'))
@@ -115,12 +123,28 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
   y += 1
   text(t('Night = 19:00–07:00, day = 07:00–19:00. The average counts only days with entries.'), MARGIN, 7.5, { color: MUTED })
 
+  // Temperatures -------------------------------------------------------------------------------
+  if (r.temperatures.length) {
+    section(t('Temperatures'))
+    const byDay = new Map<string, Report['temperatures']>()
+    for (const x of r.temperatures) {
+      const k = weekday(x.at)
+      byDay.set(k, [...(byDay.get(k) ?? []), x])
+    }
+    table([t('Day'), t('Highest'), t('Readings')], [26, 22, 130], [...byDay].map(([d, list]) => {
+      const max = Math.max(...list.map((x) => x.celsius))
+      const all = list.map((x) => `${fmtTime(x.at)} ${fmtNum(x.celsius, 1)}`).join(' · ')
+      return { cells: [d, `${fmtNum(max, 1)} °C`, all.length > 80 ? all.slice(0, 79) + '…' : all], bold: max >= 38 }
+    }))
+    y += 1
+    text(t('°C; rows in bold had a fever (38 °C or more).'), MARGIN, 7.5, { color: MUTED })
+  }
+
   // Medication ---------------------------------------------------------------------------------
   section(t('Medication'))
   if (!r.medication.length) text(t('None logged in this period.'), MARGIN, 9, { color: MUTED })
-  const room = Math.floor((BOTTOM - 8 - y) / 5)
-  const shown = r.medication.length > room ? r.medication.slice(0, room - 1) : r.medication
-  for (const m of shown) {
+  for (const m of r.medication) {
+    ensure(5)
     const who = m.by.map((id) => members.find((x) => x.userId === id)?.displayName).filter(Boolean).join(', ')
     const when = m.count === 1 ? `${weekday(m.first)} ${fmtTime(m.first)}` : `${m.count}× · ${weekday(m.first)} – ${weekday(m.last)}`
     text(`${m.payload.name} ${fmtNum(m.payload.dose, 2)} ${optionName(m.payload.unit)}`, MARGIN + 1.5, 8.5, { bold: true })
@@ -128,11 +152,26 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
     if (who) text(who, MARGIN + WIDTH - 1.5, 8.5, { color: MUTED, align: 'right' })
     y += 5
   }
-  if (shown.length < r.medication.length) text(t('+ {n} more in the app', { n: r.medication.length - shown.length }), MARGIN + 1.5, 8.5, { color: MUTED })
 
-  // Footer -------------------------------------------------------------------------------------
-  y = 297 - 10
-  text(t('Logged by the parents with Baby Log; times are approximate. Percentiles: WHO Child Growth Standards. For information only.'), MARGIN, 7, { color: MUTED })
+  // Vaccinations -------------------------------------------------------------------------------
+  if (r.vaccinations.length) {
+    section(t('Vaccinations in this period'))
+    for (const v of r.vaccinations) {
+      ensure(5)
+      text(`${optionName(v.payload.vaccine)}${v.payload.dose ? ` · ${t('dose {n}', { n: v.payload.dose })}` : ''}`, MARGIN + 1.5, 8.5, { bold: true })
+      text([fmtDate(v.at), v.payload.product, v.payload.batch ? t('batch {b}', { b: v.payload.batch }) : ''].filter(Boolean).join(' · '), MARGIN + 80, 8.5, { color: MUTED })
+      y += 5
+    }
+  }
+
+  // Footer on every page -----------------------------------------------------------------------
+  const pages = doc.getNumberOfPages()
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p)
+    y = 297 - 10
+    text(t('Logged by the parents with Baby Log; times are approximate. Percentiles: WHO Child Growth Standards. For information only.'), MARGIN, 7, { color: MUTED })
+    if (pages > 1) text(`${p} / ${pages}`, MARGIN + WIDTH, 7, { color: MUTED, align: 'right' })
+  }
 
   return doc.output('blob')
 }

@@ -10,7 +10,7 @@ export function useSnapshot() {
   return useSyncExternalStore(store.subscribe, store.getSnapshot)
 }
 
-export type Tab = 'today' | 'timeline' | 'checkups' | 'growth' | 'settings'
+export type Tab = 'today' | 'timeline' | 'health' | 'trends' | 'settings'
 
 export interface ConfirmOptions { title: string; message?: string; ok: string; danger?: boolean }
 
@@ -20,6 +20,10 @@ export interface Ui {
   openForm(type: EventType, eventId?: string, prefill?: LogInput): void
   openDetail(eventId: string): void
   goTo(tab: Tab): void
+  /** Settings > Problems was opened: clears the dot on the Settings tab. */
+  problemsSeen(): void
+  /** Reloads after leaving the baby. */
+  leave(): void
 }
 export const UiContext = createContext<Ui>(null as unknown as Ui)
 export const useUi = () => useContext(UiContext)

@@ -51,6 +51,8 @@ export interface Baby {
   birthDate: string // YYYY-MM-DD
   sex: BabySex
   createdAt: string
+  /** Shared settings (domain/settings.ts reads them leniently). */
+  settings?: Record<string, unknown>
 }
 
 /** A caregiver. `userId` is the Supabase auth user ID and the value stamped into createdBy/updatedBy. */
@@ -62,6 +64,8 @@ export interface Member {
   colorIndex: number
   role: 'owner' | 'parent'
   joinedAt: string
+  /** Personal preferences (domain/settings.ts reads them leniently). */
+  prefs?: Record<string, unknown>
 }
 
 export const PAYLOAD_VERSION = 1

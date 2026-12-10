@@ -2,13 +2,16 @@
 //
 // Called by the app right after it has uploaded new entries ({ items: [{ eventId, action }] }). Sends a
 // Web Push to every phone of the *other* caregivers of that baby. The caller must be a member and the
-// author of the change; entries older than 2 hours (uploaded late after being offline) are skipped.
+// author of the change; entries older than 2 hours (uploaded late after being offline) are skipped, as are
+// people who turned partner activity off or are in their quiet hours (members.prefs).
 //
 // Deploy: supabase functions deploy notify
 // Secrets: supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:you@example.com
 
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import webpush from 'npm:web-push@3.6.7'
+import { logError } from '../_shared/errors.ts'
+import { inQuietHours, wants } from '../_shared/prefs.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -68,7 +71,7 @@ Deno.serve(async (req) => {
     if (Date.now() - changedAt > 2 * 3_600_000) continue
 
     const [{ data: members }, { data: baby }, { data: subs }] = await Promise.all([
-      admin.from('members').select('user_id, display_name').eq('baby_id', e.baby_id),
+      admin.from('members').select('user_id, display_name, prefs').eq('baby_id', e.baby_id),
       admin.from('babies').select('name').eq('id', e.baby_id).single(),
       admin.from('push_subscriptions').select('*').eq('baby_id', e.baby_id).neq('user_id', user.id),
     ])
@@ -76,6 +79,8 @@ Deno.serve(async (req) => {
     if (!who || !subs?.length) continue
 
     await Promise.all(subs.map(async (s) => {
+      const them = members?.find((m) => m.user_id === s.user_id)
+      if (!them || !wants(them.prefs, 'partner') || inQuietHours(them.prefs)) return
       const payload = JSON.stringify({
         title: baby?.name ?? 'Baby Log',
         body: message(s.lang as Lang, who.display_name, e.type, action, e.is_running, Math.round(Number(e.amount_ml) || 0)),
@@ -87,7 +92,7 @@ Deno.serve(async (req) => {
       } catch (err) {
         const status = (err as { statusCode?: number }).statusCode
         if (status === 404 || status === 410) await admin.from('push_subscriptions').delete().eq('endpoint', s.endpoint)
-        else console.error('push failed', status, (err as Error).message)
+        else await logError(admin, e.baby_id, `Partner notification failed (${status ?? 'no status'})`, err)
       }
     }))
   }

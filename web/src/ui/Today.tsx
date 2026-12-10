@@ -5,18 +5,20 @@ import { reminders, type Reminder } from '../domain/checkups'
 import { ageDays } from '../domain/growth'
 import { mergeDuplicates, newEvent, switchSide, type LogInput } from '../domain/mutations'
 import { parseEntry } from '../domain/parse'
-import { DIAPER_KINDS, otherSide, readBottle, readBreastfeed, lastSide, type Side } from '../domain/payloads'
+import { BOTTLE_CONTENTS, DIAPER_KINDS, otherSide, readBottle, readBreastfeed, lastSide, type BottleContent, type Side } from '../domain/payloads'
+import { bottleChoices } from '../domain/settings'
 import { predictNextSleep } from '../domain/sleep'
 import { daySummary, isForgotten, todayStatus } from '../domain/rules'
-import { ms, type BabyEvent, type EventType } from '../domain/types'
-import { useActions } from './actions'
-import { Avatar, Group, SectionHead, Sheet, TimeChips } from './common'
+import { isTimed, ms, type BabyEvent, type EventType } from '../domain/types'
+import { useActions, useSettings } from './actions'
+import { Avatar, Group, SectionHead, Segmented, Sheet, TimeChips } from './common'
 import { useNow, useSnapshot, useStore, useUi } from './context'
 import { fmtAgo, fmtClock, fmtDate, fmtDateTime, fmtDuration, fmtNum, fmtTime, fromInput, optionName, summary, toInput, typeName } from './format'
 import { hueStyle, TypeIcon } from './icons'
+import { MedicationToday } from './Medications'
 import { EventRow } from './Timeline'
 
-type QuickSheet = { kind: 'start'; type: EventType } | { kind: 'diaper' } | { kind: 'more' } | { kind: 'stopAt'; id: string } | { kind: 'confirm'; input: LogInput } | null
+type QuickSheet = { kind: 'start'; type: EventType } | { kind: 'diaper' } | { kind: 'bottle' } | { kind: 'more' } | { kind: 'stopAt'; id: string } | { kind: 'confirm'; input: LogInput } | null
 
 export function Today() {
   const snap = useSnapshot()
@@ -29,15 +31,16 @@ export function Today() {
   const running = visible.filter((e) => e.isRunning)
   const recent = visible.slice(0, 5)
   const prediction = predictNextSleep(ageDays(snap.baby.birthDate, now), visible, now)
+  const { prefs } = useSettings()
 
+  // The person's own buttons (Settings > Quick buttons), then "More" for everything else.
+  const tap = (type: EventType) => () =>
+    type === 'breastfeed' || type === 'sleep' || type === 'pump' ? setSheet({ kind: 'start', type })
+      : type === 'diaper' ? setSheet({ kind: 'diaper' })
+      : type === 'bottle' ? setSheet({ kind: 'bottle' })
+      : ui.openForm(type)
   const grid: { type: EventType; label: string; onTap: () => void }[] = [
-    { type: 'breastfeed', label: typeName('breastfeed'), onTap: () => setSheet({ kind: 'start', type: 'breastfeed' }) },
-    { type: 'bottle', label: typeName('bottle'), onTap: () => ui.openForm('bottle') },
-    { type: 'sleep', label: typeName('sleep'), onTap: () => setSheet({ kind: 'start', type: 'sleep' }) },
-    { type: 'diaper', label: typeName('diaper'), onTap: () => setSheet({ kind: 'diaper' }) },
-    { type: 'solids', label: typeName('solids'), onTap: () => ui.openForm('solids') },
-    { type: 'pump', label: typeName('pump'), onTap: () => setSheet({ kind: 'start', type: 'pump' }) },
-    { type: 'medication', label: typeName('medication'), onTap: () => ui.openForm('medication') },
+    ...prefs.quickButtons.map((type) => ({ type, label: typeName(type), onTap: tap(type) })),
     { type: 'note', label: t('More'), onTap: () => setSheet({ kind: 'more' }) },
   ]
 
@@ -60,6 +63,8 @@ export function Today() {
       </section>
 
       {prediction && <PredictionCard p={prediction} now={now} />}
+
+      <MedicationToday />
 
       {running.length > 0 && (
         <div className="stack">
@@ -103,7 +108,8 @@ export function Today() {
 
       {sheet?.kind === 'start' && <StartSheet type={sheet.type} nextSide={status.nextSide} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'diaper' && <DiaperSheet onClose={() => setSheet(null)} />}
-      {sheet?.kind === 'more' && <MoreSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'bottle' && <BottleSheet onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'more' && <MoreSheet shown={prefs.quickButtons} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'stopAt' && <StopAtSheet id={sheet.id} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'confirm' && <ConfirmSheet input={sheet.input} onClose={() => setSheet(null)} />}
     </div>
@@ -217,9 +223,39 @@ function DiaperSheet({ onClose }: { onClose: () => void }) {
   )
 }
 
-function MoreSheet({ onClose }: { onClose: () => void }) {
+/** One tap logs a usual amount (Settings > Usual bottle amounts) with the chosen content. */
+function BottleSheet({ onClose }: { onClose: () => void }) {
+  const snap = useSnapshot()
   const ui = useUi()
-  const types: EventType[] = ['growth', 'temperature', 'note', 'vaccination', 'checkup', 'sleep', 'breastfeed', 'pump']
+  const { log } = useActions()
+  const { settings } = useSettings()
+  const lastBottle = snap.events.find((e) => !e.deletedAt && e.type === 'bottle')
+  const [ago, setAgo] = useState(0)
+  const [content, setContent] = useState<BottleContent>(lastBottle ? readBottle(lastBottle.payload).content : 'formula')
+  return (
+    <Sheet title={typeName('bottle')} onClose={onClose}>
+      <Group label={t('When')}><TimeChips value={ago} onChange={setAgo} /></Group>
+      <Group label={t('Content')}><Segmented options={BOTTLE_CONTENTS} value={content} onChange={setContent} label={optionName} /></Group>
+      <div className="choices">
+        {bottleChoices(settings, snap.events).map((ml) => (
+          <button key={ml} className="choice" onClick={async () => {
+            if (await log({ type: 'bottle', startedAt: Date.now() - ago * 60_000, amountMl: ml, payload: { content } })) onClose()
+          }}>
+            <span className="choice-amount">{ml}</span>
+            <span>ml</span>
+          </button>
+        ))}
+      </div>
+      <button className="btn ghost wide" onClick={() => { onClose(); ui.openForm('bottle') }}>{t('Other amount…')}</button>
+    </Sheet>
+  )
+}
+
+/** Everything that isn't one of the quick buttons. */
+function MoreSheet({ shown, onClose }: { shown: EventType[]; onClose: () => void }) {
+  const ui = useUi()
+  const types = (['growth', 'temperature', 'note', 'vaccination', 'checkup', 'sleep', 'breastfeed', 'bottle', 'diaper', 'solids', 'pump', 'medication'] as EventType[])
+    .filter((x) => !shown.includes(x) || isTimed(x)) // timers also open here as a form, for past entries
   return (
     <Sheet title={t('Log')} onClose={onClose}>
       <div className="choices">
@@ -327,7 +363,7 @@ function Reminders({ now }: { now: number }) {
   return (
     <div className="stack">
       {list.map((r) => (
-        <div key={r.key} className="card reminder" onClick={() => ui.goTo('checkups')}>
+        <div key={r.key} className="card reminder" onClick={() => ui.goTo('health')}>
           <span className="type-icon" style={hueStyle(r.kind === 'exam' ? 'checkup' : 'vaccination')}>
             {r.kind === 'exam' ? <Stethoscope size={20} /> : <Syringe size={20} />}
           </span>

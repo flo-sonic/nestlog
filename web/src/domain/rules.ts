@@ -15,7 +15,7 @@ export interface DuplicateMatch {
 export const WINDOWS = { feed: 10 * 60_000, diaper: 5 * 60_000, temperature: 5 * 60_000, medication: 4 * 3_600_000 }
 
 const sameLocalDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
-const normalize = (s: string) => s.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+export const normalize = (s: string) => s.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 function severity(a: BabyEvent, b: BabyEvent, now: number): DuplicateMatch['severity'] | null {
   const gap = Math.abs(ms(a.startedAt) - ms(b.startedAt))

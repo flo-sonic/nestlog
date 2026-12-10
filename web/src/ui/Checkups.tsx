@@ -3,12 +3,15 @@ import { CalendarPlus, Check, FileText, Plus } from 'lucide-react'
 import { t } from '../i18n'
 import { doseSchedule, examSchedule, type DoseStatus, type ExamStatus } from '../domain/checkups'
 import { loadTables } from '../domain/growth'
-import { buildReport } from '../domain/report'
+import { buildReport, MAX_REPORT_DAYS, REPORT_PERIODS } from '../domain/report'
+import { addDays, startOfDay } from '../domain/rules'
 import { ms } from '../domain/types'
-import { SectionHead } from './common'
+import { Field, SectionHead, Segmented } from './common'
+import { Foods } from './Foods'
+import { MedicationManager } from './Medications'
 import { useNow, useSnapshot, useUi } from './context'
 import { shareOrDownload } from './files'
-import { fmtDate, optionName } from './format'
+import { fmtDate, optionName, toInput } from './format'
 import { calendarLink, checkupCalendar } from './ics'
 import { reportPdf } from './pdf'
 import { EventRow } from './Timeline'
@@ -49,11 +52,21 @@ export function Checkups() {
     return () => { live = false }
   }, [calendarKey]) // the key captures everything the calendar depends on
 
+  // Report period: the last 7 / 14 / 30 complete days, or any range up to MAX_REPORT_DAYS.
+  const yesterday = addDays(startOfDay(now), -1)
+  const [period, setPeriod] = useState<string>('14')
+  const [range, setRange] = useState({ from: toInput(addDays(yesterday, -13)).slice(0, 10), to: toInput(yesterday).slice(0, 10) })
+  const day = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
+  const custom = period === 'custom'
+  const rangeDays = custom && range.from && range.to ? Math.round((day(range.to) - day(range.from)) / DAY) + 1 : Number(period)
+  const rangeOk = !custom || (rangeDays >= 1 && rangeDays <= MAX_REPORT_DAYS && day(range.to) <= startOfDay(now))
+
   const pdf = async () => {
     setBusy(true); setError(null)
     try {
       const tables = await loadTables().catch(() => null)
-      const blob = await reportPdf(buildReport(baby, visible, Date.now(), tables), baby, snap.members)
+      const report = buildReport(baby, visible, Date.now(), tables, rangeDays, custom ? day(range.to) : yesterday)
+      const blob = await reportPdf(report, baby, snap.members)
       const d = new Date()
       await shareOrDownload(`baby-log-${baby.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.toISOString().slice(0, 10)}.pdf`, blob)
     } catch (err) {
@@ -69,12 +82,23 @@ export function Checkups() {
           <span className="type-icon lg" style={{ '--h': 245 } as CSSProperties}><FileText size={24} /></span>
           <div className="grow">
             <div className="detail-title">{t('Report for the paediatrician')}</div>
-            <div className="muted small">{t('One page with the last 14 days of sleep, feeds, growth and medication. Bring it to the U check-up.')}</div>
+            <div className="muted small">{t('Sleep, feeds, growth, temperatures, medication and vaccinations for the period you choose. Bring it to the U check-up.')}</div>
           </div>
         </div>
-        <button className="btn primary wide" disabled={busy} onClick={pdf}><FileText size={18} />{busy ? t('Creating…') : t('Create PDF')}</button>
+        <Segmented options={[...REPORT_PERIODS.map(String), 'custom']} value={period} onChange={setPeriod}
+          label={(p) => (p === 'custom' ? t('Dates') : t('{n} days', { n: p }))} />
+        {custom && (
+          <div className="fields-2">
+            <Field label={t('From')}><input type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
+            <Field label={t('To')}><input type="date" value={range.to} min={range.from} max={toInput(now).slice(0, 10)} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
+          </div>
+        )}
+        {!rangeOk && <p className="error-box">{t('Choose up to {n} days, ending today at the latest.', { n: MAX_REPORT_DAYS })}</p>}
+        <button className="btn primary wide" disabled={busy || !rangeOk} onClick={pdf}><FileText size={18} />{busy ? t('Creating…') : t('Create PDF')}</button>
         {error && <p className="error-box">{error}</p>}
       </section>
+
+      <MedicationManager />
 
       <section>
         <SectionHead title={t('Check-ups (Gelbes Heft)')}>
@@ -136,6 +160,8 @@ export function Checkups() {
           <p className="hint">{t('Based on the STIKO vaccination calendar. Your paediatrician decides the actual plan. Record each vaccination here as well as in the yellow vaccination record.')}</p>
         </div>
       </section>
+
+      <Foods />
     </div>
   )
 }

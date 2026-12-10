@@ -12,6 +12,7 @@ import type { Ctx, Mutation } from '../domain/mutations'
 import { findDuplicates, pairKey } from '../domain/rules'
 import type { Baby, BabyEvent, Member, Revision } from '../domain/types'
 import { babyFromRow, eventFromRow, eventToRow, memberFromRow, revisionFromRow, revisionToRow } from './rows'
+import { reportError } from './errors'
 import { notifyPartner } from './push'
 import { supabase } from './supabase'
 
@@ -73,7 +74,8 @@ export class Store {
   private stopped = false
   private generation = 0
 
-  constructor(public baby: Baby, public me: Member, public members: Member[]) {
+  /** `onRemoved` is called when this person is no longer a caregiver of the baby (removed by the owner). */
+  constructor(public baby: Baby, public me: Member, public members: Member[], private onRemoved?: () => void) {
     this.rebuild()
   }
 
@@ -121,6 +123,7 @@ export class Store {
     this.channel = supabase.channel(`baby:${this.baby.id}`)
     for (const table of ['events', 'event_revisions', 'members'])
       this.channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `baby_id=eq.${this.baby.id}` }, () => this.sync())
+    this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'babies', filter: `id=eq.${this.baby.id}` }, () => this.sync())
     this.channel.subscribe()
     await this.sync()
   }
@@ -196,6 +199,7 @@ export class Store {
           this.status.lastSync = Date.now()
         } catch (err) {
           this.status.error = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err)
+          reportError('sync', err)
         }
         this.status.syncing = false
         this.persist()
@@ -252,7 +256,13 @@ export class Store {
       supabase.from('members').select('*').eq('baby_id', this.baby.id).order('joined_at'),
       supabase.from('babies').select('*').eq('id', this.baby.id).single(),
     ])
-    if (!members.error && members.data.length) this.setMembers(members.data.map(memberFromRow))
+    if (!members.error && !members.data.some((r) => r.user_id === this.me.userId)) {
+      // Row-level security hides everything once we're no longer a member.
+      this.stop()
+      this.onRemoved?.()
+      return
+    }
+    if (!members.error) this.setMembers(members.data.map(memberFromRow))
     if (!baby.error && baby.data) this.baby = babyFromRow(baby.data)
 
     if (!firstLoad) this.detectDuplicates(fresh)
