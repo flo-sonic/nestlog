@@ -1,10 +1,12 @@
+import { Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
 import { restore, restoreVersion, softDelete } from '../domain/mutations'
 import { changes, type FieldChange } from '../domain/rules'
 import { ms, type BabyEvent, type Revision } from '../domain/types'
-import { Avatar, Sheet } from './common'
+import { Avatar, SectionHead, Sheet } from './common'
 import { useNow, useSnapshot, useStore, useUi } from './context'
-import { fmtDateTime, fmtNum, ICONS, optionName, OPTION_NAMES, summary, typeName } from './format'
+import { fmtDateTime, fmtNum, optionName, OPTION_NAMES, summary, typeName } from './format'
+import { TypeIcon } from './icons'
 
 const FIELD_NAMES: Record<string, string> = {
   startedAt: 'Start', endedAt: 'End', amountMl: 'Amount (ml)', note: 'Note',
@@ -14,6 +16,7 @@ const FIELD_NAMES: Record<string, string> = {
   'payload.weightG': 'Weight (g)', 'payload.lengthCm': 'Length (cm)', 'payload.headCm': 'Head circumference (cm)',
   'payload.source': 'Measured by', 'payload.name': 'Name', 'payload.dose': 'Dose', 'payload.unit': 'Unit',
   'payload.celsius': 'Temperature (°C)', 'payload.method': 'Method',
+  'payload.exam': 'Check-up', 'payload.vaccine': 'Vaccine', 'payload.product': 'Product', 'payload.batch': 'Batch number',
 }
 
 const ACTIONS: Record<Revision['action'], string> = {
@@ -63,56 +66,62 @@ export function EventDetail({ eventId, onClose }: { eventId: string; onClose: ()
 
   return (
     <Sheet title={typeName(e.type)} onClose={onClose}>
-      <div className="detail-head">
-        <span className="event-icon big">{ICONS[e.type]}</span>
-        <div>
-          <div className="event-title">{summary(e, now)}</div>
-          <div className="muted">{fmtDateTime(ms(e.startedAt))}{e.endedAt ? ` – ${fmtDateTime(ms(e.endedAt))}` : ''}</div>
+      <div className="card stack">
+        <div className="detail-head">
+          <TypeIcon type={e.type} size="lg" />
+          <div className="grow">
+            <div className="detail-title">{summary(e, now)}</div>
+            <div className="muted small">{fmtDateTime(ms(e.startedAt))}{e.endedAt ? ` – ${fmtDateTime(ms(e.endedAt))}` : ''}</div>
+          </div>
         </div>
+        <p className="muted small">
+          {t('Logged by {who}', { who: store.member(e.createdBy)?.displayName ?? '?' })}
+          {e.updatedBy !== e.createdBy && ` · ${t('last changed by {who}', { who: store.member(e.updatedBy)?.displayName ?? '?' })}`}
+        </p>
       </div>
       {e.note && <p className="note">{e.note}</p>}
-      <p className="muted small">
-        {t('Logged by {who}', { who: store.member(e.createdBy)?.displayName ?? '?' })}
-        {e.updatedBy !== e.createdBy && ` · ${t('last changed by {who}', { who: store.member(e.updatedBy)?.displayName ?? '?' })}`}
-      </p>
       {e.deletedAt && <p className="warn-text">{t('This entry is deleted.')}</p>}
 
-      <div className="row">
+      <div className="btn-row">
         {e.deletedAt ? (
-          <button className="btn primary" onClick={() => { store.apply(restore(e, store.ctx())); ui.toast(t('Restored')) }}>{t('Restore')}</button>
+          <button className="btn primary" onClick={() => { store.apply(restore(e, store.ctx())); ui.toast(t('Restored')) }}><RotateCcw size={18} />{t('Restore')}</button>
         ) : (
           <>
-            <button className="btn" onClick={() => { onClose(); ui.openForm(e.type, e.id) }}>{t('Edit')}</button>
-            <button className="btn danger" onClick={del}>{t('Delete')}</button>
+            <button className="btn surface" onClick={() => { onClose(); ui.openForm(e.type, e.id) }}><Pencil size={17} />{t('Edit')}</button>
+            <button className="btn danger" onClick={del}><Trash2 size={17} />{t('Delete')}</button>
           </>
         )}
       </div>
 
-      <h3>{t('History')}</h3>
-      <ul className="history">
+      <section>
+      <SectionHead title={t('History')} />
+      <ul className="history card">
         {[...revs.keys()].reverse().map((i) => {
           const r = revs[i]
           const diff = r.action === 'edited' || r.action === 'timerStopped' ? (r.snapshot ? changes(r.snapshot, after(i)) : []) : []
           return (
             <li key={r.id}>
-              <div className="row tight">
-                <Avatar member={store.member(r.by)} />
-                <b>{t(ACTIONS[r.action])}</b>
-                <span className="muted small">{fmtDateTime(ms(r.at))}</span>
-                {r.reason?.startsWith('mergedDuplicateOf:') && <span className="muted small">· {t('merged duplicate')}</span>}
+              <Avatar member={store.member(r.by)} />
+              <div className="grow">
+                <div className="history-head">
+                  <b>{t(ACTIONS[r.action])}</b>
+                  <span className="muted small">{fmtDateTime(ms(r.at))}</span>
+                  {r.reason?.startsWith('mergedDuplicateOf:') && <span className="muted small">· {t('merged duplicate')}</span>}
+                </div>
+                <Diff list={diff} />
+                {r.action === 'edited' && r.snapshot && !e.deletedAt && (
+                  <button className="link" onClick={() => {
+                    store.apply(restoreVersion(e, r, store.ctx()))
+                    ui.toast(t('Earlier version restored'))
+                  }}>{t('Restore this earlier version')}</button>
+                )}
               </div>
-              <Diff list={diff} />
-              {r.action === 'edited' && r.snapshot && !e.deletedAt && (
-                <button className="link" onClick={() => {
-                  store.apply(restoreVersion(e, r, store.ctx()))
-                  ui.toast(t('Earlier version restored'))
-                }}>{t('Restore this earlier version')}</button>
-              )}
             </li>
           )
         })}
         {!revs.length && <li className="muted">{t('No history yet.')}</li>}
       </ul>
+      </section>
     </Sheet>
   )
 }

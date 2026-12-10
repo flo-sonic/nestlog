@@ -13,8 +13,8 @@ export default defineConfig({
         name: 'Baby Log',
         short_name: 'Baby Log',
         description: 'Sleep, feeds and diapers for both parents.',
-        theme_color: '#5856d6',
-        background_color: '#000000',
+        theme_color: '#5b5bd6',
+        background_color: '#f4f4f7',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -26,7 +26,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,csv}'],
+        // jsPDF's optional HTML/SVG renderers; the report only draws text and shapes.
+        globIgnores: ['**/html2canvas*.js', '**/purify*.js', '**/index.es-*.js'],
         navigateFallback: '/index.html',
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

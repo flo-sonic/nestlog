@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Plus, Ruler } from 'lucide-react'
 import { t } from '../i18n'
 import { ageDays, CHART_PERCENTILES, displayPercentile, loadTables, measureValue, MEASURES, percentile, valueAtZ, type LmsTable, type Measure } from '../domain/growth'
 import { readGrowth } from '../domain/payloads'
@@ -34,7 +35,7 @@ export function Growth() {
     .sort((a, b) => a.day - b.day)
 
   // Chart -------------------------------------------------------------------------------------
-  const W = 340, H = 240, PAD = { l: 34, r: 10, t: 10, b: 24 }
+  const W = 340, H = 240, PAD = { l: 30, r: 22, t: 8, b: 22 }
   let chart = null
   if (tables) {
     const table = tables[measure][sex]
@@ -56,18 +57,19 @@ export function Growth() {
     const monthTicks = Array.from({ length: Math.floor(maxDay / 30.4375) + 1 }, (_, m) => m).filter((m) => maxDay < 400 || m % 3 === 0)
     chart = (
       <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Growth chart')}>
+        {yTicks.map((v) => <line key={v} x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="grid" />)}
         <path d={band} className="band" />
         {curves.map((c) => (
           <g key={c.p}>
             <path d={path(c.values)} className={c.p === 50 ? 'curve median' : 'curve'} />
-            <text x={W - PAD.r} y={y(c.values[c.values.length - 1]) - 2} className="curve-label" textAnchor="end">P{c.p}</text>
+            <text x={W - PAD.r + 3} y={y(c.values[c.values.length - 1]) + 3} className="curve-label">P{c.p}</text>
           </g>
         ))}
         {yTicks.map((v) => (
           <text key={v} x={PAD.l - 4} y={y(v) + 3} className="axis" textAnchor="end">{fmtNum(v, measure === 'weight' ? 1 : 0)}</text>
         ))}
         {monthTicks.map((m) => (
-          <text key={m} x={x(m * 30.4375)} y={H - 8} className="axis" textAnchor="middle">{m}</text>
+          <text key={m} x={x(m * 30.4375)} y={H - 6} className="axis" textAnchor="middle">{m}</text>
         ))}
         <polyline points={points.map((p) => `${x(p.day)},${y(p.value)}`).join(' ')} className="series" />
         {points.map((p) => <circle key={p.e.id} cx={x(p.day)} cy={y(p.value)} r={4} className="dot" />)}
@@ -78,7 +80,7 @@ export function Growth() {
   return (
     <div className="screen">
       <Segmented options={MEASURES} value={measure} onChange={setMeasure} label={(m) => t(MEASURE_NAMES[m])} />
-      <div className="chart-wrap">
+      <div className="card stack">
         {chart ?? <p className="muted">{failed ? t('Could not load the WHO tables.') : t('Loading…')}</p>}
         <p className="muted small">
           {t('WHO Child Growth Standards ({sex}). Shaded: P15–P85. X axis: age in months, Y axis: {unit}.', {
@@ -86,20 +88,26 @@ export function Growth() {
           })}
         </p>
       </div>
-      <button className="btn big primary wide" onClick={() => ui.openForm('growth')}>{t('Add measurement')}</button>
-      <ul className="list">
-        {points.slice().reverse().map((p) => (
-          <li key={p.e.id} className="event-row" onClick={() => ui.openDetail(p.e.id)}>
-            <div className="grow">
-              <div className="event-title">{fmtNum(p.value, measure === 'weight' ? 3 : 1)} {UNIT[measure]}</div>
-              <div className="muted">{fmtDateTime(ms(p.e.startedAt))} · {t('day {n}', { n: p.day })}</div>
-            </div>
-            <span className="pill">{tables ? pctText(percentile(p.value, measure, sex, p.day, tables)) : ''}</span>
-          </li>
-        ))}
-        {!points.length && <li className="empty">{t('No measurements yet.')}</li>}
-      </ul>
-      <p className="muted small">{t('Percentiles are for information only and do not replace a check-up by your paediatrician.')}</p>
+      <button className="btn big primary wide" onClick={() => ui.openForm('growth')}><Plus size={20} />{t('Add measurement')}</button>
+      {points.length > 0 ? (
+        <ul className="list plain">
+          {points.slice().reverse().map((p) => {
+            const pct = tables ? pctText(percentile(p.value, measure, sex, p.day, tables)) : ''
+            return (
+            <li key={p.e.id} className="event-row tap" onClick={() => ui.openDetail(p.e.id)}>
+              <div className="grow">
+                <div className="event-title">{fmtNum(p.value, measure === 'weight' ? 3 : 1)} {UNIT[measure]}</div>
+                <div className="event-sub">{fmtDateTime(ms(p.e.startedAt))} · {t('day {n}', { n: p.day })}</div>
+              </div>
+              {pct && <span className="pill">{pct}</span>}
+            </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <div className="card empty"><Ruler size={28} />{t('No measurements yet.')}</div>
+      )}
+      <p className="hint">{t('Percentiles are for information only and do not replace a check-up by your paediatrician.')}</p>
     </div>
   )
 }

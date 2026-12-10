@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { t } from '../i18n'
 import { supabase } from '../data/supabase'
+import { Field } from './common'
 
 /** Email + password (magic links would open in Safari instead of the installed app). */
 export function Auth() {
@@ -25,16 +26,18 @@ export function Auth() {
 
   return (
     <div className="center">
-      <div className="logo">🍼</div>
-      <h1>Baby Log</h1>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <label className="field"><span>{t('Email')}</span>
+      <div className="brand">
+        <img src="/icon.svg" alt="" />
+        <h1>Baby Log</h1>
+      </div>
+      <form className="form card" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        <Field label={t('Email')}>
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label className="field"><span>{t('Password')}</span>
+        </Field>
+        <Field label={t('Password')}>
           <input type="password" autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
-        {message && <p className={message.error ? 'error' : 'muted'}>{message.text}</p>}
+        </Field>
+        {message && <p className={message.error ? 'error-box' : 'muted small'}>{message.text}</p>}
         <button className="btn big primary wide" disabled={busy}>{mode === 'signIn' ? t('Sign in') : t('Create account')}</button>
       </form>
       <button className="link" onClick={() => { setMode(mode === 'signIn' ? 'signUp' : 'signIn'); setMessage(null) }}>

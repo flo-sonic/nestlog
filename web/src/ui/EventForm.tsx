@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { t } from '../i18n'
 import { updateEvent } from '../domain/mutations'
 import {
-  BOTTLE_CONTENTS, DIAPER_KINDS, GROWTH_SOURCES, MEDICATION_UNITS, SIDES, SLEEP_LOCATIONS, SOLIDS_REACTIONS, TEMPERATURE_METHODS,
-  implausibleGrowth, manualBreastfeed, readBottle, readBreastfeed, readDiaper, readGrowth, readMedication, readPump, readSleep,
-  readSolids, readTemperature, sideMs,
-  type BottleContent, type DiaperKind, type GrowthPayload, type GrowthSource, type MedicationUnit, type Side, type SleepLocation,
-  type SolidsReaction, type TemperatureMethod,
+  BOTTLE_CONTENTS, DIAPER_KINDS, EXAMS, GROWTH_SOURCES, MEDICATION_UNITS, SIDES, SLEEP_LOCATIONS, SOLIDS_REACTIONS, TEMPERATURE_METHODS,
+  VACCINES, implausibleGrowth, manualBreastfeed, readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readPump,
+  readSleep, readSolids, readTemperature, readVaccination, sideMs,
+  type BottleContent, type DiaperKind, type Exam, type GrowthPayload, type GrowthSource, type MedicationUnit, type Side, type SleepLocation,
+  type SolidsReaction, type TemperatureMethod, type Vaccine,
 } from '../domain/payloads'
+import { newEvent, type LogInput } from '../domain/mutations'
 import { iso, ms, type BabyEvent, type EventType } from '../domain/types'
 import { useActions } from './actions'
-import { Segmented, Sheet } from './common'
+import { Field, Group, Segmented, Select, Sheet } from './common'
 import { useStore, useUi } from './context'
 import { fromInput, optionName, parseNum, toInput, typeName } from './format'
 
@@ -24,6 +25,8 @@ interface Draft {
   weightKg: string; lengthCm: string; headCm: string; source: GrowthSource
   medName: string; dose: string; unit: MedicationUnit
   celsius: string; method: TemperatureMethod
+  exam: Exam
+  vaccine: Vaccine; doseNo: string; product: string; batch: string
 }
 
 const str = (n: number | null | undefined, digits = 2) => (n == null || !isFinite(n) ? '' : String(Number(n.toFixed(digits))))
@@ -32,7 +35,7 @@ function draftOf(e: BabyEvent | undefined, type: EventType): Draft {
   const now = Date.now()
   const p = e?.payload ?? {}
   const bf = readBreastfeed(p), g = readGrowth(p), med = readMedication(p), temp = readTemperature(p), pump = readPump(p)
-  const solids = readSolids(p), diaper = readDiaper(p)
+  const solids = readSolids(p), diaper = readDiaper(p), vac = readVaccination(p)
   const timed = type === 'sleep' || type === 'breastfeed' || type === 'pump'
   return {
     start: toInput(e ? ms(e.startedAt) : timed ? now - 30 * 60_000 : now),
@@ -47,8 +50,10 @@ function draftOf(e: BabyEvent | undefined, type: EventType): Draft {
     leftML: e ? str(pump.leftML) : '', rightML: e ? str(pump.rightML) : '',
     kind: diaper.kind, colorNote: diaper.colorNote ?? '',
     weightKg: str(g.weightG != null ? g.weightG / 1000 : null, 3), lengthCm: str(g.lengthCm, 1), headCm: str(g.headCm, 1), source: g.source,
-    medName: med.name, dose: e ? str(med.dose) : '', unit: med.unit,
-    celsius: e ? str(temp.celsius, 1) : '', method: temp.method,
+    medName: med.name, dose: e && med.dose ? str(med.dose) : '', unit: med.unit,
+    celsius: e && temp.celsius ? str(temp.celsius, 1) : '', method: temp.method,
+    exam: readCheckup(p).exam,
+    vaccine: vac.vaccine, doseNo: vac.dose ? String(vac.dose) : '', product: vac.product, batch: vac.batch,
   }
 }
 
@@ -116,24 +121,31 @@ function build(type: EventType, d: Draft, original: BabyEvent | undefined): Buil
     case 'note':
       if (!note) return t('Please write a note.')
       return { startedAt, endedAt: null, amountMl: 0, payload: {}, note }
+    case 'checkup':
+      return { startedAt, endedAt: null, amountMl: 0, payload: { exam: d.exam }, note }
+    case 'vaccination': {
+      const dose = opt(d.doseNo)
+      if (dose != null && !(Number.isInteger(dose) && dose >= 1 && dose <= 9)) return t('Please check the dose number.')
+      return { startedAt, endedAt: null, amountMl: 0, payload: { vaccine: d.vaccine, dose, product: d.product.trim(), batch: d.batch.trim() }, note }
+    }
   }
 }
 
-export function EventForm({ type, eventId, onClose }: { type: EventType; eventId?: string; onClose: () => void }) {
+/** `prefill` starts a new entry with these values (from typed text or the check-ups screen). */
+export function EventForm({ type, eventId, prefill, onClose }: { type: EventType; eventId?: string; prefill?: LogInput; onClose: () => void }) {
   const store = useStore()
   const ui = useUi()
   const { log } = useActions()
   const original = eventId ? store.event(eventId) : undefined
-  const [d, setD] = useState<Draft>(() => draftOf(original, type))
+  const [d, setD] = useState<Draft>(() => draftOf(original ?? (prefill ? newEvent(prefill, store.ctx()) : undefined), type))
   const [error, setError] = useState<string | null>(null)
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
   const running = original?.isRunning ?? false
 
   const text = (k: keyof Draft, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal', placeholder?: string) => (
-    <label className="field">
-      <span>{label}</span>
+    <Field label={label}>
       <input inputMode={mode} value={d[k] as string} placeholder={placeholder} onChange={(e) => set(k, e.target.value as never)} />
-    </label>
+    </Field>
   )
 
   const growthWarnings = type === 'growth' ? (() => {
@@ -158,32 +170,33 @@ export function EventForm({ type, eventId, onClose }: { type: EventType; eventId
     }
   }
 
+  const timed = type === 'sleep' || type === 'breastfeed' || type === 'pump'
+  const showEnd = (type === 'sleep' || type === 'pump') && !running
+
   return (
-    <Sheet title={original ? t('Edit {type}', { type: typeName(type) }) : typeName(type)} onClose={onClose}>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); save() }}>
-        <label className="field">
-          <span>{type === 'sleep' || type === 'breastfeed' || type === 'pump' ? t('Start') : t('Time')}</span>
-          <input type="datetime-local" value={d.start} disabled={running && type === 'breastfeed'} onChange={(e) => set('start', e.target.value)} />
-        </label>
-        {(type === 'sleep' || type === 'pump') && !running && (
-          <label className="field">
-            <span>{t('End')}</span>
-            <input type="datetime-local" value={d.end} onChange={(e) => set('end', e.target.value)} />
-          </label>
-        )}
+    <Sheet title={original ? t('Edit {type}', { type: typeName(type) }) : typeName(type)} onClose={onClose}
+      footer={<button type="submit" form="event-form" className="btn big primary wide">{original ? t('Save') : t('Log')}</button>}>
+      <form id="event-form" className="form" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <div className="stack">
+          <Field label={timed ? t('Start') : type === 'checkup' || type === 'vaccination' ? t('Date') : t('Time')}>
+            <input type="datetime-local" value={d.start} disabled={running && type === 'breastfeed'} onChange={(e) => set('start', e.target.value)} />
+          </Field>
+          {showEnd && (
+            <Field label={t('End')}>
+              <input type="datetime-local" value={d.end} onChange={(e) => set('end', e.target.value)} />
+            </Field>
+          )}
+        </div>
 
         {type === 'sleep' && (
-          <label className="field">
-            <span>{t('Where')}</span>
-            <select value={d.location} onChange={(e) => set('location', e.target.value as SleepLocation)}>
-              {SLEEP_LOCATIONS.map((o) => <option key={o} value={o}>{optionName(o)}</option>)}
-            </select>
-          </label>
+          <Field label={t('Where')}>
+            <Select value={d.location} options={SLEEP_LOCATIONS} onChange={(v) => set('location', v)} label={optionName} />
+          </Field>
         )}
         {type === 'breastfeed' && !running && (
           <>
-            <div className="field"><span>{t('First side')}</span><Segmented options={SIDES} value={d.firstSide} onChange={(v) => set('firstSide', v)} label={optionName} /></div>
-            <div className="row">
+            <Group label={t('First side')}><Segmented options={SIDES} value={d.firstSide} onChange={(v) => set('firstSide', v)} label={optionName} /></Group>
+            <div className="fields-2">
               {text('leftMin', t('Left (min)'), 'numeric')}
               {text('rightMin', t('Right (min)'), 'numeric')}
             </div>
@@ -191,81 +204,92 @@ export function EventForm({ type, eventId, onClose }: { type: EventType; eventId
         )}
         {type === 'bottle' && (
           <>
-            {text('amountMl', t('Amount (ml)'), 'numeric')}
-            <div className="chips">
-              {[60, 90, 120, 150, 180].map((v) => (
-                <button key={v} type="button" className={`chip ${d.amountMl === String(v) ? 'on' : ''}`} onClick={() => set('amountMl', String(v))}>{v}</button>
-              ))}
+            <div className="stack">
+              {text('amountMl', t('Amount (ml)'), 'numeric')}
+              <div className="segmented">
+                {[60, 90, 120, 150, 180].map((v) => (
+                  <button key={v} type="button" className={d.amountMl === String(v) ? 'on' : ''} onClick={() => set('amountMl', String(v))}>{v}</button>
+                ))}
+              </div>
             </div>
-            <div className="field"><span>{t('Content')}</span><Segmented options={BOTTLE_CONTENTS} value={d.content} onChange={(v) => set('content', v)} label={optionName} /></div>
+            <Group label={t('Content')}><Segmented options={BOTTLE_CONTENTS} value={d.content} onChange={(v) => set('content', v)} label={optionName} /></Group>
           </>
         )}
         {type === 'solids' && (
           <>
             {text('foods', t('Foods (comma-separated)'), 'text', t('e.g. carrot, apple'))}
-            <label className="check"><input type="checkbox" checked={d.firstTime} onChange={(e) => set('firstTime', e.target.checked)} /> {t('First time')}</label>
-            <label className="field">
-              <span>{t('Reaction')}</span>
-              <select value={d.reaction} onChange={(e) => set('reaction', e.target.value as SolidsReaction)}>
-                {SOLIDS_REACTIONS.map((o) => <option key={o} value={o}>{optionName(o)}</option>)}
-              </select>
-            </label>
+            <label className="toggle">{t('First time')}<input type="checkbox" checked={d.firstTime} onChange={(e) => set('firstTime', e.target.checked)} /></label>
+            <Field label={t('Reaction')}>
+              <Select value={d.reaction} options={SOLIDS_REACTIONS} onChange={(v) => set('reaction', v)} label={optionName} />
+            </Field>
           </>
         )}
         {type === 'pump' && !running && (
-          <div className="row">
+          <div className="fields-2">
             {text('leftML', t('Left (ml)'), 'numeric')}
             {text('rightML', t('Right (ml)'), 'numeric')}
           </div>
         )}
         {type === 'diaper' && (
           <>
-            <div className="field"><span>{t('Kind')}</span><Segmented options={DIAPER_KINDS} value={d.kind} onChange={(v) => set('kind', v)} label={optionName} /></div>
+            <Group label={t('Kind')}><Segmented options={DIAPER_KINDS} value={d.kind} onChange={(v) => set('kind', v)} label={optionName} /></Group>
             {text('colorNote', t('Colour / consistency'), 'text')}
           </>
         )}
         {type === 'growth' && (
           <>
             {text('weightKg', t('Weight (kg)'))}
-            {text('lengthCm', t('Length (cm)'))}
-            {text('headCm', t('Head circumference (cm)'))}
-            <div className="field"><span>{t('Measured by')}</span><Segmented options={GROWTH_SOURCES} value={d.source} onChange={(v) => set('source', v)} label={optionName} /></div>
+            <div className="fields-2">
+              {text('lengthCm', t('Length (cm)'))}
+              {text('headCm', t('Head circumference (cm)'))}
+            </div>
+            <Group label={t('Measured by')}><Segmented options={GROWTH_SOURCES} value={d.source} onChange={(v) => set('source', v)} label={optionName} /></Group>
             {growthWarnings.length > 0 && <p className="warn-text">{t('Some values look unusual. Please double-check them.')}</p>}
           </>
         )}
         {type === 'medication' && (
           <>
             {text('medName', t('Name'), 'text')}
-            <div className="row">
+            <div className="fields-2">
               {text('dose', t('Dose'))}
-              <label className="field">
-                <span>{t('Unit')}</span>
-                <select value={d.unit} onChange={(e) => set('unit', e.target.value as MedicationUnit)}>
-                  {MEDICATION_UNITS.map((o) => <option key={o} value={o}>{optionName(o)}</option>)}
-                </select>
-              </label>
+              <Field label={t('Unit')}>
+                <Select value={d.unit} options={MEDICATION_UNITS} onChange={(v) => set('unit', v)} label={optionName} />
+              </Field>
             </div>
           </>
         )}
         {type === 'temperature' && (
-          <>
+          <div className="fields-2">
             {text('celsius', t('Temperature (°C)'))}
-            <label className="field">
-              <span>{t('Method')}</span>
-              <select value={d.method} onChange={(e) => set('method', e.target.value as TemperatureMethod)}>
-                {TEMPERATURE_METHODS.map((o) => <option key={o} value={o}>{optionName(o)}</option>)}
-              </select>
-            </label>
+            <Field label={t('Method')}>
+              <Select value={d.method} options={TEMPERATURE_METHODS} onChange={(v) => set('method', v)} label={optionName} />
+            </Field>
+          </div>
+        )}
+
+        {type === 'checkup' && (
+          <Field label={t('Check-up')}>
+            <Select value={d.exam} options={EXAMS} onChange={(v) => set('exam', v)} label={(v) => v} />
+          </Field>
+        )}
+        {type === 'vaccination' && (
+          <>
+            <Field label={t('Vaccine')}>
+              <Select value={d.vaccine} options={VACCINES} onChange={(v) => set('vaccine', v)} label={optionName} />
+            </Field>
+            <div className="fields-2">
+              {text('doseNo', t('Dose number'), 'numeric', t('e.g. 1'))}
+              {text('batch', t('Batch number'), 'text')}
+            </div>
+            {text('product', t('Product (optional)'), 'text', t('e.g. Hexyon'))}
           </>
         )}
 
-        <label className="field">
-          <span>{t('Note')}</span>
+        <Field label={t('Note')}>
           <textarea rows={type === 'note' ? 5 : 2} value={d.note} onChange={(e) => set('note', e.target.value)} />
-        </label>
+        </Field>
 
-        {error && <p className="error">{error}</p>}
-        <button type="submit" className="btn big primary wide">{original ? t('Save') : t('Log')}</button>
+        {error && <p className="error-box">{error}</p>}
       </form>
     </Sheet>
   )
