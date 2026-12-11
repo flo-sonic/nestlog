@@ -1,4 +1,4 @@
-# Baby Log (web)
+# Lausemaus (web)
 
 The same app as the Swift version, built as an installable web app (PWA) on Supabase's free tier.
 You don't need an Apple Developer account. Both parents add it to their iPhone home screen from Safari.
@@ -33,7 +33,7 @@ You don't need an Apple Developer account. Both parents add it to their iPhone h
    - environment variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the same values as `.env`)
 
    Any static host with HTTPS works. HTTPS is needed for offline mode and "Add to Home Screen".
-6. **On each iPhone,** open the address in Safari, tap Share > **Add to Home Screen**, and open Baby Log from
+6. **On each iPhone,** open the address in Safari, tap Share > **Add to Home Screen**, and open Lausemaus from
    the home screen.
    - Parent 1: create an account, then "Add our baby", then Settings > Invite partner. This gives a 6-character
      code that's valid for 7 days.

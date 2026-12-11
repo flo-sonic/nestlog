@@ -29,7 +29,7 @@ export function makeBackup(baby: Baby, members: Member[], events: BabyEvent[], r
 
 export function parseBackup(text: string): BackupFile {
   const f = JSON.parse(text) as BackupFile
-  if (typeof f?.schemaVersion !== 'number' || !Array.isArray(f.events)) throw new Error('Not a Baby Log backup file.')
+  if (typeof f?.schemaVersion !== 'number' || !Array.isArray(f.events)) throw new Error('Not a Lausemaus backup file.')
   if (f.schemaVersion > SCHEMA_VERSION) throw new Error(`Backup schema version ${f.schemaVersion} is newer than this app.`)
   f.revisions ??= []
   f.caregivers ??= []

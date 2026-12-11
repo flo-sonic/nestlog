@@ -1,4 +1,4 @@
-<h1 align="center">Baby Log</h1>
+<h1 align="center">Lausemaus</h1>
 
 <p align="center">
   <b>One baby log for two parents.</b><br>
@@ -9,7 +9,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.gif">
-    <img src="docs/media/hero-light.gif" width="880" alt="Baby Log on a phone: the Today screen with a running sleep timer, a typed entry “bottle 150 at 9”, the timeline with day totals, the sleep chart, growth on the WHO percentile curves and the Health tab">
+    <img src="docs/media/hero-light.gif" width="880" alt="Lausemaus on a phone: the Today screen with a running sleep timer, a typed entry “bottle 150 at 9”, the timeline with day totals, the sleep chart, growth on the WHO percentile curves and the Health tab">
   </picture>
 </p>
 
@@ -126,7 +126,7 @@ backups, the calendar link and bot protection.
 
 ## Why a web app
 
-Baby Log was planned as a native iPhone app and built for the web instead, so it needs no Apple Developer account
+Lausemaus was planned as a native iPhone app and built for the web instead, so it needs no Apple Developer account
 and runs on both parents' phones from a home-screen icon. What that gives up: no widgets, Live Activities, Lock
 Screen timer or Siri; data on Supabase's servers (encrypted at rest, behind row-level security) rather than
 end-to-end encrypted; and one baby per account. The full list is in

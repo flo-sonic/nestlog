@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'who/*.csv'],
       manifest: {
-        name: 'Baby Log',
-        short_name: 'Baby Log',
+        name: 'Lausemaus',
+        short_name: 'Lausemaus',
         description: 'Sleep, feeds and diapers for both parents.',
         theme_color: '#5b5bd6',
         background_color: '#f4f4f7',

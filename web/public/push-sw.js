@@ -5,7 +5,7 @@ self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { data = { body: event.data && event.data.text() } }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Baby Log', {
+    self.registration.showNotification(data.title || 'Lausemaus', {
       body: data.body || '',
       tag: data.tag,
       icon: '/icon-192.png',
