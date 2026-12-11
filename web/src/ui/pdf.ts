@@ -79,7 +79,7 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
 
   // Header -------------------------------------------------------------------------------------
   text(t('Report for the paediatrician'), MARGIN, 17, { bold: true })
-  text('Baby Log', MARGIN + WIDTH, 9, { color: ACCENT, bold: true, align: 'right' })
+  text('Lausemaus', MARGIN + WIDTH, 9, { color: ACCENT, bold: true, align: 'right' })
   y += 7
   text(`${baby.name} · ${t('born {date}', { date: fmtDate(Date.parse(baby.birthDate + 'T12:00:00')) })} · ${fmtAge(baby.birthDate, now)} · ${t(baby.sex === 'female' ? 'Girl' : 'Boy')}`, MARGIN, 10.5)
   y += 5
@@ -169,7 +169,7 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p)
     y = 297 - 10
-    text(t('Logged by the parents with Baby Log; times are approximate. Percentiles: WHO Child Growth Standards. For information only.'), MARGIN, 7, { color: MUTED })
+    text(t('Logged by the parents with Lausemaus; times are approximate. Percentiles: WHO Child Growth Standards. For information only.'), MARGIN, 7, { color: MUTED })
     if (pages > 1) text(`${p} / ${pages}`, MARGIN + WIDTH, 7, { color: MUTED, align: 'right' })
   }
 

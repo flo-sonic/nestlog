@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
       const them = members?.find((m) => m.user_id === s.user_id)
       if (!them || !wants(them.prefs, 'partner') || inQuietHours(them.prefs)) return
       const payload = JSON.stringify({
-        title: baby?.name ?? 'Baby Log',
+        title: baby?.name ?? 'Lausemaus',
         body: message(s.lang as Lang, who.display_name, e.type, action, e.is_running, Math.round(Number(e.amount_ml) || 0)),
         tag: `${e.id}:${action}`,
       })
