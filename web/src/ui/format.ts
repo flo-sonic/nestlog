@@ -1,5 +1,8 @@
 import { locale, t } from '../i18n'
-import { readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readPump, readSleep, readSolids, readTemperature, readVaccination, sideMs } from '../domain/payloads'
+import {
+  asleepMs, openPause, readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readMilestone, readPump, readSleep, readSolids,
+  readSymptom, readTemperature, readTooth, readVaccination, sideMs, type Tooth,
+} from '../domain/payloads'
 import { isFever } from '../domain/charts'
 import { startOfDay } from '../domain/rules'
 import { eventEnd, ms, type BabyEvent, type EventType } from '../domain/types'
@@ -7,6 +10,7 @@ import { eventEnd, ms, type BabyEvent, type EventType } from '../domain/types'
 export const TYPE_NAMES: Record<EventType, string> = {
   sleep: 'Sleep', breastfeed: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', pump: 'Pump', diaper: 'Diaper',
   growth: 'Growth', medication: 'Medication', temperature: 'Temperature', note: 'Note', vaccination: 'Vaccination', checkup: 'Check-up',
+  symptom: 'Symptoms', milestone: 'Milestone', tooth: 'Tooth',
 }
 
 export const typeName = (type: EventType) => t(TYPE_NAMES[type])
@@ -22,8 +26,21 @@ export const OPTION_NAMES: Record<string, string> = {
   left: 'Left', right: 'Right',
   sixfold: '6-in-1 (DTaP-IPV-Hib-HepB)', pneumococcal: 'Pneumococcal', rotavirus: 'Rotavirus', menB: 'Meningococcal B',
   menC: 'Meningococcal C', mmr: 'MMR (measles, mumps, rubella)', varicella: 'Chickenpox (varicella)', mmrv: 'MMRV (MMR + chickenpox)',
+  cough: 'Cough', runnyNose: 'Runny or blocked nose', vomiting: 'Vomiting', spitUp: 'Spitting up', diarrhea: 'Diarrhoea',
+  constipation: 'Constipation', stickyEyes: 'Sticky eyes', earache: 'Earache', fussy: 'Fussy, cries a lot', poorFeeding: 'Feeding poorly',
+  breathing: 'Trouble breathing', lethargic: 'Unusually sleepy or floppy',
+  mild: 'Mild', moderate: 'Moderate', severe: 'Severe',
+  smiles: 'First smile', laughs: 'Laughs out loud', holdsHead: 'Holds head up', rollsOver: 'Rolls over', reaches: 'Reaches for toys',
+  sitsAlone: 'Sits without support', crawls: 'Crawls', pullsToStand: 'Pulls up to stand', standsAlone: 'Stands alone', walks: 'First steps',
+  firstWord: 'First word', waves: 'Waves bye-bye', claps: 'Claps',
 }
 export const optionName = (v: string) => t(OPTION_NAMES[v] ?? v)
+
+const TOOTH_KINDS = ['Central incisor', 'Lateral incisor', 'Canine', 'First molar', 'Second molar']
+const QUADRANTS: Record<string, string> = { 5: 'upper right', 6: 'upper left', 7: 'lower left', 8: 'lower right' }
+
+/** "Central incisor · lower left" (left and right as seen from the baby). */
+export const toothName = (tooth: Tooth) => `${t(TOOTH_KINDS[Number(tooth[1]) - 1])} · ${t(QUADRANTS[tooth[0]])}`
 
 export const MEMBER_COLORS = ['#5856d6', '#ff2d55', '#34c759', '#ff9500', '#00a5c8', '#af52de']
 
@@ -81,7 +98,12 @@ export function fmtAgo(at: number, now = Date.now()): string {
 export function summary(e: BabyEvent, now = Date.now()): string {
   const dur = () => (e.isRunning ? t('running · {d}', { d: fmtDuration(now - ms(e.startedAt)) }) : fmtDuration(eventEnd(e, now) - ms(e.startedAt)))
   switch (e.type) {
-    case 'sleep': return `${dur()} · ${optionName(readSleep(e.payload).location)}`
+    case 'sleep': {
+      const p = readSleep(e.payload), asleep = fmtDuration(asleepMs(e, now))
+      const head = !e.isRunning ? asleep : openPause(e) ? t('awake now · {d} asleep', { d: asleep }) : t('running · {d}', { d: asleep })
+      const woke = p.pauses.length ? t('woke {n}×', { n: p.pauses.length }) : ''
+      return [head, woke, optionName(p.location)].filter(Boolean).join(' · ')
+    }
     case 'breastfeed': {
       const p = readBreastfeed(e.payload)
       const parts = (['left', 'right'] as const).filter((s) => p.segments.some((g) => g.side === s))
@@ -119,6 +141,15 @@ export function summary(e: BabyEvent, now = Date.now()): string {
     }
     case 'note': return e.note ?? ''
     case 'checkup': return readCheckup(e.payload).exam
+    case 'symptom': {
+      const p = readSymptom(e.payload)
+      return [p.symptoms.map(optionName).join(', '), optionName(p.severity)].filter(Boolean).join(' · ')
+    }
+    case 'milestone': {
+      const p = readMilestone(e.payload)
+      return p.milestone === 'other' ? p.title || optionName('other') : optionName(p.milestone)
+    }
+    case 'tooth': return toothName(readTooth(e.payload).tooth)
     case 'vaccination': {
       const p = readVaccination(e.payload)
       return [optionName(p.vaccine), p.dose ? t('dose {n}', { n: p.dose }) : '', p.product, p.batch ? t('batch {b}', { b: p.batch }) : '']
@@ -134,6 +165,18 @@ export function toInput(at: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 export const fromInput = (v: string) => (v ? new Date(v).getTime() : NaN)
+
+/**
+ * The first moment at or after `base` with the time of day `hhmm` ("02:10"), or NaN. Used for the wakings of a
+ * sleep, which is shorter than a day, so a time alone is unambiguous.
+ */
+export function atOrAfter(base: number, hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  if (!isFinite(base) || !(h >= 0 && h < 24 && m >= 0 && m < 60)) return NaN
+  const d = new Date(base)
+  const same = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime()
+  return same >= base ? same : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, h, m).getTime()
+}
 
 /** Parses "3,5" and "3.5". */
 export const parseNum = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(',', '.')))

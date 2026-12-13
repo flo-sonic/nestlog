@@ -1,7 +1,7 @@
 // Every change to events goes through these pure functions. Each one stamps the author and produces a
 // revision holding the state before the change, so nothing is ever lost by mistake.
 
-import { readBreastfeed, otherSide, lastSide, type Side } from './payloads'
+import { clipPauses, readBreastfeed, readSleep, otherSide, lastSide, type Side } from './payloads'
 import { DomainError, PAYLOAD_VERSION, iso, ms, isTimed, type BabyEvent, type EventType, type Revision, type RevisionAction } from './types'
 
 export interface Mutation {
@@ -114,7 +114,44 @@ export function stopTimer(e: BabyEvent, at: number, ctx: Ctx): Mutation | null {
     if (last && !last.end) last.end = iso(Math.max(end, ms(last.start)))
     next = { ...next, payload: { ...p } }
   }
+  if (e.type === 'sleep') {
+    const p = readSleep(e.payload)
+    // Stopped during a waking: the baby has been awake since it began, so that's when the sleep ended.
+    const open = p.pauses.find((x) => !x.end)
+    const sleepEnd = open ? Math.max(ms(e.startedAt), Math.min(end, ms(open.start))) : end
+    next = { ...next, endedAt: iso(sleepEnd), payload: { ...p, pauses: clipPauses(p.pauses, ms(e.startedAt), sleepEnd) } }
+  }
   return { events: [stamped(next, ctx)], revisions: [revision('timerStopped', e, ctx)] }
+}
+
+/** A waking this short when the baby is back asleep was a mistap and is dropped. */
+export const MIN_PAUSE = 60_000
+
+/**
+ * A brief waking (a night feed, a cry): the sleep timer keeps running, but the time until `resumeSleep` doesn't
+ * count as sleep. Returns null if the baby is already awake.
+ */
+export function pauseSleep(e: BabyEvent, at: number, ctx: Ctx): Mutation | null {
+  if (e.type !== 'sleep' || !e.isRunning) throw new DomainError('notATimer', 'not a running sleep')
+  const p = readSleep(e.payload)
+  if (p.pauses.some((x) => !x.end)) return null
+  const last = p.pauses.at(-1)
+  const start = Math.max(at, ms(e.startedAt), last?.end ? ms(last.end) : 0)
+  const next = { ...e, payload: { ...p, pauses: [...p.pauses, { start: iso(start), end: null }] } }
+  return { events: [stamped(next, ctx)], revisions: [revision('edited', e, ctx)] }
+}
+
+/** Back asleep after `pauseSleep`. Returns null if the baby isn't awake. */
+export function resumeSleep(e: BabyEvent, at: number, ctx: Ctx): Mutation | null {
+  if (e.type !== 'sleep' || !e.isRunning) throw new DomainError('notATimer', 'not a running sleep')
+  const p = readSleep(e.payload)
+  const open = p.pauses.find((x) => !x.end)
+  if (!open) return null
+  const end = Math.max(at, ms(open.start))
+  const pauses = end - ms(open.start) < MIN_PAUSE
+    ? p.pauses.filter((x) => x !== open)
+    : p.pauses.map((x) => (x === open ? { ...x, end: iso(end) } : x))
+  return { events: [stamped({ ...e, payload: { ...p, pauses } }, ctx)], revisions: [revision('edited', e, ctx)] }
 }
 
 /** Closes the current breastfeeding segment and opens one on the other side. */

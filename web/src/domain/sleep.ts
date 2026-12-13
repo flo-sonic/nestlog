@@ -1,8 +1,9 @@
 // Sleep: age-based wake windows adjusted to the logged pattern, the next-sleep prediction, and the
 // night/day split used by the weekly report and the paediatrician PDF. All pure.
 
+import { sleepIntervals } from './payloads'
 import { addDays, startOfDay } from './rules'
-import { eventEnd, ms, type BabyEvent } from './types'
+import { ms, type BabyEvent } from './types'
 
 const MIN = 60_000
 const DAY = 86_400_000
@@ -127,8 +128,7 @@ export function predictNextSleep(ageDays: number, events: BabyEvent[], now = Dat
 // ---------------------------------------------------------------------------------------------
 // Night and day sleep
 
-const overlap = (e: BabyEvent, from: number, to: number, now: number) =>
-  Math.max(0, Math.min(eventEnd(e, now), to) - Math.max(ms(e.startedAt), from))
+const overlap = ([a, b]: [number, number], from: number, to: number) => Math.max(0, Math.min(b, to) - Math.max(a, from))
 
 export interface SleepSplit {
   /** Sleep during the night that starts on this day's evening (19:00 to 07:00 next morning). */
@@ -137,7 +137,7 @@ export interface SleepSplit {
   dayMs: number
   /** Sleeps starting between 07:00 and 19:00. */
   naps: number
-  /** Longest single sleep that overlaps the night. */
+  /** Longest stretch without a waking that overlaps the night. */
   longestNightMs: number
   /** Whether any sleep was logged that day or night (to tell "no data" from "no sleep"). */
   logged: boolean
@@ -150,13 +150,15 @@ export function sleepSplit(day: number, events: BabyEvent[], now = Date.now()): 
   const s: SleepSplit = { nightMs: 0, dayMs: 0, naps: 0, longestNightMs: 0, logged: false }
   for (const e of events) {
     if (e.deletedAt || e.type !== 'sleep') continue
-    const night = overlap(e, nightFrom, nightTo, now), daytime = overlap(e, dayFrom, dayTo, now)
-    if (night || daytime) s.logged = true
-    s.nightMs += night
-    s.dayMs += daytime
+    for (const iv of sleepIntervals(e, now)) {
+      const night = overlap(iv, nightFrom, nightTo), daytime = overlap(iv, dayFrom, dayTo)
+      if (night || daytime) s.logged = true
+      s.nightMs += night
+      s.dayMs += daytime
+      if (night) s.longestNightMs = Math.max(s.longestNightMs, iv[1] - iv[0])
+    }
     const t0 = ms(e.startedAt)
     if (t0 >= dayFrom && t0 < dayTo) s.naps++
-    if (night) s.longestNightMs = Math.max(s.longestNightMs, eventEnd(e, now) - t0)
   }
   return s
 }

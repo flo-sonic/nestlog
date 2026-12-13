@@ -1,4 +1,4 @@
-// Trends tab: sleep across days, feeds, diapers and fever over 7 / 14 / 30 days, plus the growth charts.
+// Trends tab: sleep across days, feeds, diapers and fever over 7 / 14 / 30 days, plus the growth charts, milestones and teeth.
 
 import { useState } from 'react'
 import { t } from '../i18n'
@@ -7,12 +7,13 @@ import { addDays, startOfDay } from '../domain/rules'
 import { useNow, useSnapshot } from './context'
 import { DayBars, FeverChart, SleepChart } from './charts'
 import { Segmented } from './common'
+import { Development } from './Development'
 import { fmtDuration, fmtNum } from './format'
 import { Growth } from './Growth'
 
-type View = 'sleep' | 'feeds' | 'diapers' | 'fever' | 'growth'
-const VIEWS: View[] = ['sleep', 'feeds', 'diapers', 'fever', 'growth']
-const VIEW_NAMES: Record<View, string> = { sleep: 'Sleep', feeds: 'Feeds', diapers: 'Diapers', fever: 'Fever', growth: 'Growth' }
+type View = 'sleep' | 'feeds' | 'diapers' | 'fever' | 'growth' | 'milestones'
+const VIEWS: View[] = ['sleep', 'feeds', 'diapers', 'fever', 'growth', 'milestones']
+const VIEW_NAMES: Record<View, string> = { sleep: 'Sleep', feeds: 'Feeds', diapers: 'Diapers', fever: 'Fever', growth: 'Growth', milestones: 'Milestones' }
 const PERIODS = [7, 14, 30] as const
 type Period = `${(typeof PERIODS)[number]}`
 
@@ -50,7 +51,7 @@ export function Trends() {
         {VIEWS.map((v) => <button key={v} className={`chip ${v === view ? 'on' : ''}`} onClick={() => setView(v)}>{t(VIEW_NAMES[v])}</button>)}
       </div>
 
-      {view === 'growth' ? <Growth /> : (
+      {view === 'growth' ? <Growth /> : view === 'milestones' ? <Development /> : (
         <>
           <Segmented<Period> options={PERIODS.map(String) as Period[]} value={period} onChange={setPeriod} label={(p) => t('{n} days', { n: p })} />
 

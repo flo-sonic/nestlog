@@ -1,28 +1,32 @@
 import { useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
 import { t } from '../i18n'
 import { updateEvent } from '../domain/mutations'
 import {
-  BOTTLE_CONTENTS, DIAPER_KINDS, EXAMS, GROWTH_SOURCES, MEDICATION_UNITS, SIDES, SLEEP_LOCATIONS, SOLIDS_REACTIONS, TEMPERATURE_METHODS,
-  VACCINES, implausibleGrowth, manualBreastfeed, readBottle, readBreastfeed, readCheckup, readDiaper, readGrowth, readMedication, readPump,
-  readSleep, readSolids, readTemperature, readVaccination, sideMs,
-  type BottleContent, type DiaperKind, type Exam, type GrowthPayload, type GrowthSource, type MedicationUnit, type Side, type SleepLocation,
-  type SolidsReaction, type TemperatureMethod, type Vaccine,
+  BOTTLE_CONTENTS, DIAPER_KINDS, EXAMS, GROWTH_SOURCES, MEDICATION_UNITS, MILESTONES, SEVERITIES, SIDES, SLEEP_LOCATIONS, SOLIDS_REACTIONS, SYMPTOMS,
+  TEETH, TEMPERATURE_METHODS, URGENT_SYMPTOMS, VACCINES, clipPauses, implausibleGrowth, manualBreastfeed, readBottle, readBreastfeed, readCheckup, readDiaper,
+  readGrowth, readMedication, readMilestone, readPump, readSleep, readSolids, readSymptom, readTemperature, readTooth, readVaccination, sideMs,
+  type BottleContent, type DiaperKind, type Exam, type GrowthPayload, type GrowthSource, type MedicationUnit, type Milestone, type Pause,
+  type Severity, type Side, type SleepLocation, type SolidsReaction, type Symptom, type TemperatureMethod, type Tooth, type Vaccine,
 } from '../domain/payloads'
 import { newEvent, type LogInput } from '../domain/mutations'
 import { iso, ms, type BabyEvent, type EventType } from '../domain/types'
 import { FEVER_C } from '../domain/charts'
+import { nextMilestone, nextTooth } from '../domain/development'
 import { ageDays } from '../domain/growth'
 import { findMedication } from '../domain/medication'
 import { bottleChoices } from '../domain/settings'
 import { useActions, useSettings } from './actions'
 import { DateInput, Field, Group, Segmented, Select, Sheet } from './common'
 import { useStore, useUi } from './context'
-import { fromInput, fmtNum, optionName, parseNum, toInput, typeName } from './format'
+import { atOrAfter, fromInput, fmtNum, optionName, parseNum, toInput, toothName, typeName } from './format'
 import { confirmDose } from './Medications'
 
 interface Draft {
   start: string; end: string; note: string; amountMl: string
   location: SleepLocation; content: BottleContent
+  /** Wakings during a sleep as times of day ("02:10"); `end` is empty only for the open one of a running sleep. */
+  pauses: { start: string; end: string }[]
   foods: string; firstTime: boolean; reaction: SolidsReaction
   leftMin: string; rightMin: string; firstSide: Side
   leftML: string; rightML: string
@@ -32,6 +36,9 @@ interface Draft {
   celsius: string; method: TemperatureMethod
   exam: Exam
   vaccine: Vaccine; doseNo: string; product: string; batch: string
+  symptoms: Symptom[]; severity: Severity
+  milestone: Milestone; title: string
+  tooth: Tooth
 }
 
 const str = (n: number | null | undefined, digits = 2) => (n == null || !isFinite(n) ? '' : String(Number(n.toFixed(digits))))
@@ -40,14 +47,15 @@ function draftOf(e: BabyEvent | undefined, type: EventType): Draft {
   const now = Date.now()
   const p = e?.payload ?? {}
   const bf = readBreastfeed(p), g = readGrowth(p), med = readMedication(p), temp = readTemperature(p), pump = readPump(p)
-  const solids = readSolids(p), diaper = readDiaper(p), vac = readVaccination(p)
+  const solids = readSolids(p), diaper = readDiaper(p), vac = readVaccination(p), sleep = readSleep(p), symptom = readSymptom(p), milestone = readMilestone(p)
   const timed = type === 'sleep' || type === 'breastfeed' || type === 'pump'
   return {
     start: toInput(e ? ms(e.startedAt) : timed ? now - 30 * 60_000 : now),
     end: e?.endedAt ? toInput(ms(e.endedAt)) : !e && timed ? toInput(now) : '',
     note: e?.note ?? '',
     amountMl: e?.amountMl ? String(e.amountMl) : '',
-    location: readSleep(p).location,
+    location: sleep.location,
+    pauses: sleep.pauses.map((x) => ({ start: timeOf(ms(x.start)), end: x.end ? timeOf(ms(x.end)) : '' })),
     content: readBottle(p).content,
     foods: solids.foods.join(', '), firstTime: solids.firstTime, reaction: solids.reaction,
     leftMin: e ? str(sideMs(bf, 'left') / 60_000, 0) : '', rightMin: e ? str(sideMs(bf, 'right') / 60_000, 0) : '',
@@ -59,7 +67,31 @@ function draftOf(e: BabyEvent | undefined, type: EventType): Draft {
     celsius: e && temp.celsius ? str(temp.celsius, 1) : '', method: temp.method,
     exam: readCheckup(p).exam,
     vaccine: vac.vaccine, doseNo: vac.dose ? String(vac.dose) : '', product: vac.product, batch: vac.batch,
+    symptoms: symptom.symptoms, severity: symptom.severity,
+    milestone: milestone.milestone, title: milestone.title,
+    tooth: readTooth(p).tooth,
   }
+}
+
+const timeOf = (at: number) => toInput(at).slice(11, 16)
+
+/** Checks the wakings of a sleep from `start` to `end` (null while it runs) and returns them sorted, or an error. */
+function buildPauses(d: Draft, start: number, end: number | null): Pause[] | string {
+  const list = d.pauses.map((x) => {
+    const a = x.start ? atOrAfter(start, x.start) : NaN
+    return { a, b: x.end ? atOrAfter(a, x.end) : null }
+  }).sort((x, y) => x.a - y.a)
+  const limit = end ?? Date.now()
+  let prev = start
+  for (const [i, { a, b }] of list.entries()) {
+    const open = b == null
+    if (!isFinite(a) || (b != null && !isFinite(b)) || (open && (end != null || i < list.length - 1))) return t('Please enter when each waking started and ended.')
+    if (b != null && !(b > a)) return t('A waking must end after it starts.')
+    if (a < start || (b ?? a) > limit) return t('Wakings must be within the sleep.')
+    if (a < prev) return t('Wakings must not overlap.')
+    prev = b ?? a
+  }
+  return list.map(({ a, b }) => ({ start: iso(a), end: b == null ? null : iso(b) }))
 }
 
 type Built = { startedAt: number; endedAt: number | null; amountMl: number; payload: Record<string, unknown>; note: string | null }
@@ -76,9 +108,15 @@ function build(type: EventType, d: Draft, original: BabyEvent | undefined): Buil
   const req = (v: string) => parseNum(v)
 
   switch (type) {
-    case 'sleep':
+    case 'sleep': {
       if (!running && endedAt == null) return t('Please enter when the sleep ended.')
-      return { startedAt, endedAt, amountMl: 0, payload: { location: d.location }, note }
+      // Untouched wakings keep their exact times (the form only shows minutes), cut to the sleep if it got shorter.
+      const before = original ? draftOf(original, type) : null
+      const unchanged = before && before.start === d.start && JSON.stringify(before.pauses) === JSON.stringify(d.pauses)
+      const pauses = unchanged ? clipPauses(readSleep(original!.payload).pauses, startedAt, endedAt) : buildPauses(d, startedAt, endedAt)
+      if (typeof pauses === 'string') return pauses
+      return { startedAt, endedAt, amountMl: 0, payload: { location: d.location, pauses }, note }
+    }
     case 'breastfeed': {
       if (running) return { startedAt, endedAt, amountMl: 0, payload: original!.payload, note }
       const left = opt(d.leftMin) ?? 0, right = opt(d.rightMin) ?? 0
@@ -133,6 +171,14 @@ function build(type: EventType, d: Draft, original: BabyEvent | undefined): Buil
       if (dose != null && !(Number.isInteger(dose) && dose >= 1 && dose <= 9)) return t('Please check the dose number.')
       return { startedAt, endedAt: null, amountMl: 0, payload: { vaccine: d.vaccine, dose, product: d.product.trim(), batch: d.batch.trim() }, note }
     }
+    case 'symptom':
+      if (!d.symptoms.length) return t('Choose at least one symptom.')
+      return { startedAt, endedAt: null, amountMl: 0, payload: { symptoms: d.symptoms, severity: d.severity }, note }
+    case 'milestone':
+      if (d.milestone === 'other' && !d.title.trim()) return t('Please name the milestone.')
+      return { startedAt, endedAt: null, amountMl: 0, payload: { milestone: d.milestone, title: d.milestone === 'other' ? d.title.trim() : '' }, note }
+    case 'tooth':
+      return { startedAt, endedAt: null, amountMl: 0, payload: { tooth: d.tooth }, note }
   }
 }
 
@@ -143,10 +189,24 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
   const { log } = useActions()
   const { settings } = useSettings()
   const original = eventId ? store.event(eventId) : undefined
-  const [d, setD] = useState<Draft>(() => draftOf(original ?? (prefill ? newEvent(prefill, store.ctx()) : undefined), type))
+  const [d, setD] = useState<Draft>(() => {
+    const draft = draftOf(original ?? (prefill ? newEvent(prefill, store.ctx()) : undefined), type)
+    if (original || prefill) return draft
+    // A new milestone or tooth starts with the one that usually comes next.
+    const events = store.getSnapshot().events
+    return { ...draft, milestone: nextMilestone(events), tooth: nextTooth(events) }
+  })
   const [error, setError] = useState<string | null>(null)
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
   const running = original?.isRunning ?? false
+  const setPause = (i: number, v: Partial<Draft['pauses'][number]>) => set('pauses', d.pauses.map((x, j) => (j === i ? { ...x, ...v } : x)))
+  const addPause = () => {
+    // A quarter of an hour in the middle of the sleep, as a starting point.
+    const a = fromInput(d.start), b = d.end && !running ? fromInput(d.end) : Date.now()
+    const mid = isFinite(a) && isFinite(b) && b - a > 30 * 60_000 ? Math.round((a + b) / 2 / 300_000) * 300_000 : Date.now() - 15 * 60_000
+    set('pauses', [...d.pauses, { start: timeOf(mid), end: timeOf(Math.min(mid + 15 * 60_000, Date.now())) }])
+  }
+  const toggleSymptom = (x: Symptom) => set('symptoms', d.symptoms.includes(x) ? d.symptoms.filter((y) => y !== x) : SYMPTOMS.filter((y) => y === x || d.symptoms.includes(y)))
 
   const text = (k: keyof Draft, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal', placeholder?: string) => (
     <Field label={label}>
@@ -187,7 +247,7 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
       footer={<button type="submit" form="event-form" className="btn big primary wide">{original ? t('Save') : t('Log')}</button>}>
       <form id="event-form" className="form" onSubmit={(e) => { e.preventDefault(); save() }}>
         <div className="stack">
-          <Field label={timed ? t('Start') : type === 'checkup' || type === 'vaccination' ? t('Date') : t('Time')}>
+          <Field label={timed ? t('Start') : type === 'checkup' || type === 'vaccination' || type === 'milestone' || type === 'tooth' ? t('Date') : t('Time')}>
             <DateInput type="datetime-local" value={d.start} disabled={running && type === 'breastfeed'} onChange={(v) => set('start', v)} />
           </Field>
           {showEnd && (
@@ -198,9 +258,33 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
         </div>
 
         {type === 'sleep' && (
-          <Field label={t('Where')}>
-            <Select value={d.location} options={SLEEP_LOCATIONS} onChange={(v) => set('location', v)} label={optionName} />
-          </Field>
+          <>
+            <Field label={t('Where')}>
+              <Select value={d.location} options={SLEEP_LOCATIONS} onChange={(v) => set('location', v)} label={optionName} />
+            </Field>
+            <Group label={t('Wakings')}>
+              <div className="stack">
+                {d.pauses.map((x, i) => (
+                  <div key={i} className="card stack pause-card">
+                    <div className="row-between">
+                      <span className="field-label">{t('Waking {n}', { n: i + 1 })}</span>
+                      <button type="button" className="icon-btn" aria-label={t('Remove waking {n}', { n: i + 1 })}
+                        onClick={() => set('pauses', d.pauses.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+                    </div>
+                    <div className="fields-2">
+                      <Field label={t('Awake from')}><DateInput type="time" value={x.start} onChange={(v) => setPause(i, { start: v })} /></Field>
+                      <Field label={t('Until')}>
+                        {x.end || !running
+                          ? <DateInput type="time" value={x.end} onChange={(v) => setPause(i, { end: v })} />
+                          : <div className="input date-input disabled"><span>{t('still awake')}</span></div>}
+                      </Field>
+                    </div>
+                  </div>
+                ))}
+                <button type="button" className="btn surface wide" onClick={addPause}><Plus size={17} />{t('Add waking')}</button>
+              </div>
+            </Group>
+          </>
         )}
         {type === 'breastfeed' && !running && (
           <>
@@ -308,6 +392,39 @@ export function EventForm({ type, eventId, prefill, onClose }: { type: EventType
               {text('batch', t('Batch number'), 'text')}
             </div>
             {text('product', t('Product (optional)'), 'text', t('e.g. Hexyon'))}
+          </>
+        )}
+
+        {type === 'symptom' && (
+          <>
+            <Group label={t('Symptoms')}>
+              <div className="chips">
+                {SYMPTOMS.map((x) => (
+                  <button key={x} type="button" className={`chip ${d.symptoms.includes(x) ? 'on' : ''}`} aria-pressed={d.symptoms.includes(x)}
+                    onClick={() => toggleSymptom(x)}>{optionName(x)}</button>
+                ))}
+              </div>
+            </Group>
+            <Group label={t('How bad')}><Segmented options={SEVERITIES} value={d.severity} onChange={(v) => set('severity', v)} label={optionName} /></Group>
+            {d.symptoms.some((x) => URGENT_SYMPTOMS.includes(x)) && (
+              <p className="warn-text">{t('Trouble breathing or a baby who is unusually sleepy or floppy needs a doctor straight away. In an emergency call 112.')}</p>
+            )}
+          </>
+        )}
+        {type === 'milestone' && (
+          <>
+            <Field label={t('Milestone')}>
+              <Select value={d.milestone} options={MILESTONES} onChange={(v) => set('milestone', v)} label={optionName} />
+            </Field>
+            {d.milestone === 'other' && text('title', t('What happened?'), 'text', t('e.g. first time in the swimming pool'))}
+          </>
+        )}
+        {type === 'tooth' && (
+          <>
+            <Field label={t('Tooth')}>
+              <Select value={d.tooth} options={TEETH} onChange={(v) => set('tooth', v)} label={toothName} />
+            </Field>
+            <p className="hint flush">{t('Left and right as seen from your baby.')}</p>
           </>
         )}
 
