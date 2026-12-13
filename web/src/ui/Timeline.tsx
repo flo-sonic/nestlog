@@ -8,7 +8,7 @@ import { ms, type BabyEvent, type EventType } from '../domain/types'
 import { Avatar } from './common'
 import type { Store } from '../data/store'
 import { useNow, useSnapshot, useStore, useUi, type Ui } from './context'
-import { fmtDate, fmtDay, fmtDuration, fmtNum, fmtTime, summary, toInput, typeName } from './format'
+import { fmtDate, fmtDateTime, fmtDay, fmtDuration, fmtNum, fmtTime, summary, toInput, typeName } from './format'
 import { hueStyle, TypeIcon } from './icons'
 
 const FILTERS: { label: string; types: EventType[] | null }[] = [
@@ -16,14 +16,18 @@ const FILTERS: { label: string; types: EventType[] | null }[] = [
   { label: 'Feeds', types: ['breastfeed', 'bottle', 'solids'] },
   { label: 'Sleep', types: ['sleep'] },
   { label: 'Diapers', types: ['diaper'] },
-  { label: 'Health', types: ['growth', 'medication', 'temperature', 'vaccination', 'checkup'] },
+  { label: 'Health', types: ['growth', 'medication', 'temperature', 'symptom', 'vaccination', 'checkup'] },
   { label: 'Medication', types: ['medication'] },
+  { label: 'Milestones', types: ['milestone', 'tooth'] },
   { label: 'Pump', types: ['pump'] },
   { label: 'Notes', types: ['note'] },
 ]
 
-/** `selected` is set while picking entries to delete: a tap then toggles the entry instead of opening it. */
-export function EventRow({ e, now, selected, onToggle }: { e: BabyEvent; now: number; selected?: boolean; onToggle?: () => void }) {
+/**
+ * `selected` is set while picking entries to delete: a tap then toggles the entry instead of opening it. `withDate`
+ * shows the date as well as the time, for lists that aren't grouped by day.
+ */
+export function EventRow({ e, now, selected, onToggle, withDate }: { e: BabyEvent; now: number; selected?: boolean; onToggle?: () => void; withDate?: boolean }) {
   const store = useStore()
   const ui = useUi()
   const edited = store.getSnapshot().revisionsByEvent.get(e.id)?.some((r) => r.action === 'edited') ?? false
@@ -43,7 +47,7 @@ export function EventRow({ e, now, selected, onToggle }: { e: BabyEvent; now: nu
         {e.note && e.type !== 'note' && <div className="event-note">“{e.note}”</div>}
       </div>
       <div className="event-meta">
-        <span>{fmtTime(ms(e.startedAt))}</span>
+        <span>{withDate ? fmtDateTime(ms(e.startedAt)) : fmtTime(ms(e.startedAt))}</span>
         <Avatar member={store.member(e.createdBy)} />
       </div>
     </li>

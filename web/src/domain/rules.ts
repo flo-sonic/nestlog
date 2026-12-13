@@ -1,6 +1,9 @@
 // Duplicate detection, day totals, the Today header, and timer thresholds. All pure.
 
-import { diaperKindOf, isDirty, isWet, lastSide, otherSide, readBreastfeed, readMedication, type Side } from './payloads'
+import {
+  diaperKindOf, isDirty, isWet, lastSide, openPause, otherSide, readBreastfeed, readMedication, readMilestone, readSleep, readTooth, sleepIntervals,
+  type Side,
+} from './payloads'
 import { eventEnd, isFeed, ms, type BabyEvent } from './types'
 
 // ---------------------------------------------------------------------------------------------
@@ -35,6 +38,13 @@ function severity(a: BabyEvent, b: BabyEvent, now: number): DuplicateMatch['seve
     case 'medication': {
       const na = normalize(readMedication(a.payload).name), nb = normalize(readMedication(b.payload).name)
       return na && na === nb && gap <= WINDOWS.medication ? 'strong' : null
+    }
+    // A tooth comes through once, and a milestone is a first; "other" milestones can be anything.
+    case 'tooth':
+      return readTooth(a.payload).tooth === readTooth(b.payload).tooth ? 'warning' : null
+    case 'milestone': {
+      const ma = readMilestone(a.payload).milestone
+      return ma !== 'other' && ma === readMilestone(b.payload).milestone ? 'warning' : null
     }
     default:
       return null
@@ -85,7 +95,7 @@ export function addDays(dayStart: number, n: number): number {
 
 /**
  * Totals for one day of the device's current calendar. Sleep across midnight counts towards each day by
- * the time inside it; everything else counts on the day it started.
+ * the time inside it, without the wakings; everything else counts on the day it started.
  */
 export function daySummary(day: number, events: BabyEvent[], now = Date.now()): DaySummary {
   const start = startOfDay(day), end = addDays(start, 1)
@@ -97,7 +107,7 @@ export function daySummary(day: number, events: BabyEvent[], now = Date.now()): 
     if (e.deletedAt) continue
     const t0 = ms(e.startedAt)
     if (e.type === 'sleep') {
-      s.sleepMs += Math.max(0, Math.min(eventEnd(e, now), end) - Math.max(t0, start))
+      for (const [a, b] of sleepIntervals(e, now)) s.sleepMs += Math.max(0, Math.min(b, end) - Math.max(a, start))
       continue
     }
     if (t0 < start || t0 >= end) continue
@@ -124,7 +134,11 @@ export function daySummary(day: number, events: BabyEvent[], now = Date.now()): 
 
 export interface TodayStatus {
   lastFeed: BabyEvent | null
+  /** Also set while the sleep is paused for a waking. */
   runningSleep: BabyEvent | null
+  /** Start of the current stretch of sleep (after the last waking); null while awake. */
+  asleepSince: number | null
+  /** End of the last sleep, or the start of the current waking. */
   awakeSince: number | null
   lastDiaper: BabyEvent | null
   nextSide: Side | null
@@ -136,10 +150,13 @@ export function todayStatus(events: BabyEvent[]): TodayStatus {
   const ends = visible.filter((e) => e.type === 'sleep' && e.endedAt).map((e) => ms(e.endedAt!))
   const lastFeedEvent = visible.find((e) => e.type === 'breastfeed')
   const side = lastFeedEvent ? lastSide(readBreastfeed(lastFeedEvent.payload)) : null
+  const waking = runningSleep ? openPause(runningSleep) : null
+  const lastWaking = runningSleep ? readSleep(runningSleep.payload).pauses.at(-1) : undefined
   return {
     lastFeed: visible.find((e) => isFeed(e.type)) ?? null,
     runningSleep,
-    awakeSince: runningSleep || !ends.length ? null : Math.max(...ends),
+    asleepSince: runningSleep && !waking ? ms(lastWaking?.end ?? runningSleep.startedAt) : null,
+    awakeSince: waking ? ms(waking.start) : runningSleep || !ends.length ? null : Math.max(...ends),
     lastDiaper: visible.find((e) => e.type === 'diaper') ?? null,
     nextSide: side ? otherSide(side) : null,
   }

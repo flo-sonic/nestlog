@@ -5,7 +5,8 @@ import { changes, type FieldChange } from '../domain/rules'
 import { ms, type BabyEvent, type Revision } from '../domain/types'
 import { Avatar, SectionHead, Sheet } from './common'
 import { useNow, useSnapshot, useStore, useUi } from './context'
-import { fmtDateTime, fmtNum, optionName, OPTION_NAMES, summary, typeName } from './format'
+import { fmtDateTime, fmtNum, fmtTime, optionName, OPTION_NAMES, summary, toothName, typeName } from './format'
+import type { Pause, Tooth } from '../domain/payloads'
 import { TypeIcon } from './icons'
 
 const FIELD_NAMES: Record<string, string> = {
@@ -17,6 +18,8 @@ const FIELD_NAMES: Record<string, string> = {
   'payload.source': 'Measured by', 'payload.name': 'Name', 'payload.dose': 'Dose', 'payload.unit': 'Unit',
   'payload.celsius': 'Temperature (°C)', 'payload.method': 'Method',
   'payload.exam': 'Check-up', 'payload.vaccine': 'Vaccine', 'payload.product': 'Product', 'payload.batch': 'Batch number',
+  'payload.pauses': 'Wakings', 'payload.symptoms': 'Symptoms', 'payload.severity': 'How bad', 'payload.milestone': 'Milestone',
+  'payload.title': 'What happened?', 'payload.tooth': 'Tooth',
 }
 
 const ACTIONS: Record<Revision['action'], string> = {
@@ -27,6 +30,11 @@ function show(field: string, v: unknown): string {
   if (v == null || v === '') return '—'
   if (field === 'startedAt' || field === 'endedAt') return fmtDateTime(ms(v as string))
   if (field === 'payload.segments') return Array.isArray(v) ? v.map((s: { side: string }) => optionName(s.side)).join(' → ') : '—'
+  if (field === 'payload.pauses') {
+    return Array.isArray(v) && v.length ? v.map((p: Pause) => `${fmtTime(ms(p.start))}–${p.end ? fmtTime(ms(p.end)) : '…'}`).join(', ') : '—'
+  }
+  if (field === 'payload.symptoms') return Array.isArray(v) && v.length ? v.map((x) => optionName(String(x))).join(', ') : '—'
+  if (field === 'payload.tooth') return toothName(v as Tooth)
   if (typeof v === 'boolean') return v ? t('Yes') : t('No')
   if (typeof v === 'number') return fmtNum(v, 3)
   if (Array.isArray(v)) return v.join(', ')

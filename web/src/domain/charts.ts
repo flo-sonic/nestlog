@@ -1,6 +1,6 @@
 // Data for the Trends charts: daily totals, sleep blocks per day, and the fever curve. All pure.
 
-import { readMedication, readTemperature } from './payloads'
+import { openPause, readMedication, readTemperature, sleepIntervals } from './payloads'
 import { addDays, daySummary, startOfDay } from './rules'
 import { sleepSplit } from './sleep'
 import { eventEnd, ms, type BabyEvent } from './types'
@@ -54,14 +54,17 @@ export interface Block {
   running: boolean
 }
 
-/** The parts of each sleep that fall on `day` (local), for the 24-hour sleep chart. */
+/** The parts of each sleep that fall on `day` (local), for the 24-hour sleep chart; wakings leave a gap. */
 export function sleepBlocks(events: BabyEvent[], day: number, now = Date.now()): Block[] {
   const start = startOfDay(day), end = addDays(start, 1), len = end - start
   return events
     .filter((e) => !e.deletedAt && e.type === 'sleep')
     .flatMap((e) => {
-      const a = Math.max(ms(e.startedAt), start), b = Math.min(eventEnd(e, now), end)
-      return b > a ? [{ from: (a - start) / len, to: (b - start) / len, running: e.isRunning }] : []
+      const asleepNow = e.isRunning && !openPause(e)
+      return sleepIntervals(e, now).flatMap(([from, to]) => {
+        const a = Math.max(from, start), b = Math.min(to, end)
+        return b > a ? [{ from: (a - start) / len, to: (b - start) / len, running: asleepNow && to === eventEnd(e, now) }] : []
+      })
     })
     .sort((x, y) => x.from - y.from)
 }

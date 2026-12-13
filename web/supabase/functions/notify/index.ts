@@ -26,10 +26,12 @@ const TYPES: Record<Lang, Record<string, string>> = {
   en: {
     sleep: 'a sleep', breastfeed: 'a breastfeed', bottle: 'a bottle', solids: 'solids', pump: 'pumping', diaper: 'a diaper change',
     growth: 'a measurement', medication: 'medication', temperature: 'a temperature', note: 'a note', vaccination: 'a vaccination', checkup: 'a check-up',
+    symptom: 'symptoms', milestone: 'a milestone', tooth: 'a new tooth',
   },
   de: {
     sleep: 'Schlaf', breastfeed: 'Stillen', bottle: 'eine Flasche', solids: 'Beikost', pump: 'Abpumpen', diaper: 'eine Windel',
     growth: 'eine Messung', medication: 'ein Medikament', temperature: 'eine Temperatur', note: 'eine Notiz', vaccination: 'eine Impfung', checkup: 'eine U-Untersuchung',
+    symptom: 'Symptome', milestone: 'einen Meilenstein', tooth: 'einen neuen Zahn',
   },
 }
 

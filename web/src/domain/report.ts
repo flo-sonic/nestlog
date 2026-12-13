@@ -1,10 +1,14 @@
 // Data for the paediatrician report: sleep and feeds per day for a chosen period (the last 14 complete days
-// by default), growth measurements with WHO percentiles, temperatures, medication and vaccinations given.
-// All pure; the PDF is drawn in ui/pdf.ts.
+// by default), growth measurements with WHO percentiles, temperatures, symptoms, medication and vaccinations given,
+// and the milestones and teeth so far. All pure; the PDF is drawn in ui/pdf.ts.
 
 import { ageDays, measureValue, MEASURES, percentile, type LmsTable, type Measure } from './growth'
 import { isFever } from './charts'
-import { readGrowth, readMedication, readTemperature, readVaccination, type MedicationPayload, type TemperatureMethod, type VaccinationPayload } from './payloads'
+import { milestones, teeth } from './development'
+import {
+  readGrowth, readMedication, readMilestone, readSymptom, readTemperature, readVaccination, type MedicationPayload, type MilestonePayload,
+  type SymptomPayload, type TemperatureMethod, type VaccinationPayload,
+} from './payloads'
 import { addDays, daySummary, startOfDay } from './rules'
 import { sleepSplit } from './sleep'
 import { ms, type Baby, type BabyEvent } from './types'
@@ -45,6 +49,12 @@ export interface Report {
   /** Temperatures in the period, oldest first. */
   temperatures: { at: number; celsius: number; method: TemperatureMethod; fever: boolean }[]
   vaccinations: { at: number; payload: VaccinationPayload }[]
+  /** Symptoms in the period, oldest first. */
+  symptoms: { at: number; payload: SymptomPayload; note: string | null }[]
+  /** Every milestone so far, regardless of the period, oldest first. */
+  milestones: { at: number; payload: MilestonePayload }[]
+  /** Teeth so far, regardless of the period. */
+  teeth: { count: number; first: number | null }
 }
 
 /** Periods offered in the app; any length from 1 to MAX_REPORT_DAYS works. */
@@ -122,5 +132,15 @@ export function buildReport(baby: Baby, events: BabyEvent[], now = Date.now(), t
   const vaccinations = visible.filter((e) => e.type === 'vaccination' && inPeriod(e)).sort(byTime)
     .map((e) => ({ at: ms(e.startedAt), payload: readVaccination(e.payload) }))
 
-  return { from, to, days, average, growth, medication, temperatures, vaccinations }
+  const symptoms = visible.filter((e) => e.type === 'symptom' && inPeriod(e)).sort(byTime)
+    .map((e) => ({ at: ms(e.startedAt), payload: readSymptom(e.payload), note: e.note }))
+  const firsts = milestones(visible)
+  const reached = [...firsts.reached.values(), ...firsts.other].sort(byTime)
+    .map((e) => ({ at: ms(e.startedAt), payload: readMilestone(e.payload) }))
+  const toothTimes = [...teeth(visible).values()].map((e) => ms(e.startedAt))
+
+  return {
+    from, to, days, average, growth, medication, temperatures, vaccinations, symptoms, milestones: reached,
+    teeth: { count: toothTimes.length, first: toothTimes.length ? Math.min(...toothTimes) : null },
+  }
 }

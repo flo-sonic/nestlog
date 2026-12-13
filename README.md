@@ -22,12 +22,13 @@
 ## What it does
 
 **Logging**
-- **Twelve kinds of entry**: sleep, breastfeeding (with left and right sides), bottle, solids, pumping, diaper,
-  growth, medication, temperature, note, vaccination and check-up.
+- **Fifteen kinds of entry**: sleep, breastfeeding (with left and right sides), bottle, solids, pumping, diaper,
+  growth, medication, temperature, symptoms, note, vaccination, check-up, milestone and tooth.
 - **One-tap quick buttons** on the Today screen, chosen and ordered by each parent, with usual bottle amounts as
   buttons.
 - **Timers that both phones see**: start a feed or a nap on one phone and it runs on the other. "Stopped at…" fixes
-  a timer someone forgot to stop, and a forgotten timer is flagged.
+  a timer someone forgot to stop, and a forgotten timer is flagged. "Woke up briefly" pauses a sleep for a night
+  waking without ending it; the wakings don't count as sleep and split the longest stretch.
 - **Typed entries**: "bottle 120 at 8" or "Flasche 120 um 8" becomes an entry. A small rule-based parser runs on the
   phone, so nothing is sent anywhere. For voice, use the iPhone keyboard's microphone.
 - **Who logged it**: every entry carries the parent's initials, and a full edit history with "Restore this earlier
@@ -41,15 +42,18 @@
 - **Timeline** with filters, day totals and a week-over-week comparison ("Longest night stretch up 49 min").
 - **Trends**: when the baby slept on a 24-hour chart, sleep per day split into night and day, feeds, diapers and a
   fever curve with the doses given.
+- **Milestones and teeth**: the common milestones with the date and age each was reached, and a tooth chart of the
+  20 primary teeth.
 - **Growth on the WHO curves**: weight, length and head circumference with their percentiles, for girls and boys.
 
 **Health**
 - **Medications** with their dosing interval and daily maximum: "next from 14:30", "2 of 4 in 24 h".
 - **Check-ups and vaccinations**: the U1–U9 windows from the Gelbes Heft and the STIKO vaccination schedule, with
   "Add to calendar" for the check-ups.
+- **Symptoms** such as cough, runny nose, vomiting or rash, with how bad they are; the last 14 days on the Health tab.
 - **Foods and allergens**: every food tried, first tastes, reactions, and a checklist of the common allergens.
-- **A PDF for the paediatrician**: sleep, feeds, growth, temperatures, medication and vaccinations for 7, 14 or 30
-  days or chosen dates.
+- **A PDF for the paediatrician**: sleep, feeds, growth, temperatures, symptoms, medication and vaccinations for 7,
+  14 or 30 days or chosen dates, plus milestones and teeth.
 
 **Between the two of you**
 - **Partner notifications** ("Anna started a feed") via Web Push, iOS 16.4 and later.

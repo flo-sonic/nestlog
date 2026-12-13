@@ -4,7 +4,7 @@
 // by an older or newer version of the app always decodes. Bump PAYLOAD_VERSION when a shape changes
 // and keep new fields optional.
 
-import type { BabyEvent } from './types'
+import { eventEnd, iso, ms, type BabyEvent } from './types'
 
 export const SLEEP_LOCATIONS = ['crib', 'bed', 'stroller', 'car', 'carrier', 'arms', 'other'] as const
 export const BOTTLE_CONTENTS = ['breastMilk', 'formula', 'mixed'] as const
@@ -18,6 +18,25 @@ export const SIDES = ['left', 'right'] as const
 export const EXAMS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U7a', 'U8', 'U9'] as const
 /** Vaccines in the STIKO schedule for the first two years; `mmrv` is the combined MMR + varicella shot. */
 export const VACCINES = ['sixfold', 'pneumococcal', 'rotavirus', 'menB', 'menC', 'mmr', 'varicella', 'mmrv', 'other'] as const
+export const SYMPTOMS = [
+  'cough', 'runnyNose', 'vomiting', 'spitUp', 'diarrhea', 'constipation', 'rash', 'stickyEyes', 'earache', 'fussy', 'poorFeeding',
+  'breathing', 'lethargic', 'other',
+] as const
+export const SEVERITIES = ['mild', 'moderate', 'severe'] as const
+/** Common milestones, roughly in the order they usually come. */
+export const MILESTONES = [
+  'smiles', 'laughs', 'holdsHead', 'rollsOver', 'reaches', 'sitsAlone', 'crawls', 'pullsToStand', 'standsAlone', 'walks', 'firstWord',
+  'waves', 'claps', 'other',
+] as const
+/**
+ * The 20 primary teeth in FDI notation, as German dentists write them: the first digit is the quadrant (5 upper right,
+ * 6 upper left, 7 lower left, 8 lower right, from the baby's point of view), the second the tooth from the middle
+ * (1 central incisor … 5 second molar). Listed as a chart shows them, looking at the baby: upper row, then lower row.
+ */
+export const TEETH = [
+  '55', '54', '53', '52', '51', '61', '62', '63', '64', '65',
+  '85', '84', '83', '82', '81', '71', '72', '73', '74', '75',
+] as const
 
 export type SleepLocation = (typeof SLEEP_LOCATIONS)[number]
 export type BottleContent = (typeof BOTTLE_CONTENTS)[number]
@@ -29,12 +48,21 @@ export type TemperatureMethod = (typeof TEMPERATURE_METHODS)[number]
 export type Side = (typeof SIDES)[number]
 export type Exam = (typeof EXAMS)[number]
 export type Vaccine = (typeof VACCINES)[number]
+export type Symptom = (typeof SYMPTOMS)[number]
+export type Severity = (typeof SEVERITIES)[number]
+export type Milestone = (typeof MILESTONES)[number]
+export type Tooth = (typeof TEETH)[number]
+
+/** Symptoms that call for a doctor soon, whatever else is going on. */
+export const URGENT_SYMPTOMS: Symptom[] = ['breathing', 'lethargic']
 
 export const otherSide = (s: Side): Side => (s === 'left' ? 'right' : 'left')
 export const isWet = (k: DiaperKind) => k === 'wet' || k === 'mixed'
 export const isDirty = (k: DiaperKind) => k === 'dirty' || k === 'mixed'
 
-export interface SleepPayload { location: SleepLocation }
+/** A brief waking during a sleep; `end` is null while the baby is still awake. */
+export interface Pause { start: string; end: string | null }
+export interface SleepPayload { location: SleepLocation; pauses: Pause[] }
 export interface Segment { side: Side; start: string; end: string | null }
 export interface BreastfeedPayload { segments: Segment[] }
 export interface BottlePayload { content: BottleContent }
@@ -47,6 +75,10 @@ export interface TemperaturePayload { celsius: number; method: TemperatureMethod
 export interface CheckupPayload { exam: Exam }
 /** `dose` is the dose number in the series (1, 2, 3); `product` and `batch` are copied from the vaccination record. */
 export interface VaccinationPayload { vaccine: Vaccine; dose: number | null; product: string; batch: string }
+export interface SymptomPayload { symptoms: Symptom[]; severity: Severity }
+/** `title` names an "other" milestone. */
+export interface MilestonePayload { milestone: Milestone; title: string }
+export interface ToothPayload { tooth: Tooth }
 
 type Raw = Record<string, unknown> | null | undefined
 
@@ -67,7 +99,17 @@ function str(raw: Raw, key: string, fallback: string): string {
   return typeof v === 'string' ? v : fallback
 }
 
-export const readSleep = (r: Raw): SleepPayload => ({ location: oneOf(r, 'location', SLEEP_LOCATIONS, 'crib') })
+export function readSleep(r: Raw): SleepPayload {
+  const raw = Array.isArray(r?.pauses) ? (r!.pauses as unknown[]) : []
+  const pauses = raw.flatMap((x) => {
+    const o = x as Raw
+    const start = str(o, 'start', '')
+    if (!start || !isFinite(Date.parse(start))) return []
+    const end = o?.end
+    return [{ start, end: typeof end === 'string' && isFinite(Date.parse(end)) ? end : null }]
+  }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+  return { location: oneOf(r, 'location', SLEEP_LOCATIONS, 'crib'), pauses }
+}
 
 export function readBreastfeed(r: Raw): BreastfeedPayload {
   const segs = Array.isArray(r?.segments) ? (r!.segments as unknown[]) : []
@@ -125,6 +167,59 @@ export const readVaccination = (r: Raw): VaccinationPayload => {
     product: str(r, 'product', ''),
     batch: str(r, 'batch', ''),
   }
+}
+
+export function readSymptom(r: Raw): SymptomPayload {
+  const list = Array.isArray(r?.symptoms) ? (r!.symptoms as unknown[]) : []
+  return {
+    symptoms: SYMPTOMS.filter((s) => list.includes(s)),
+    severity: oneOf(r, 'severity', SEVERITIES, 'mild'),
+  }
+}
+
+export const readMilestone = (r: Raw): MilestonePayload => ({
+  milestone: oneOf(r, 'milestone', MILESTONES, 'other'),
+  title: str(r, 'title', '').trim(),
+})
+
+export const readTooth = (r: Raw): ToothPayload => ({ tooth: oneOf(r, 'tooth', TEETH, '71') })
+
+/** The open waking of a running sleep, if the baby is awake right now. */
+export const openPause = (e: BabyEvent): Pause | null =>
+  e.type === 'sleep' && e.isRunning ? readSleep(e.payload).pauses.find((p) => !p.end) ?? null : null
+
+/**
+ * The stretches a sleep was actually asleep: its range minus the wakings. An open waking lasts until the end of
+ * the range (`now` for a running sleep).
+ */
+export function sleepIntervals(e: BabyEvent, now = Date.now()): [number, number][] {
+  const start = ms(e.startedAt), end = eventEnd(e, now)
+  const out: [number, number][] = []
+  let cursor = start
+  for (const p of readSleep(e.payload).pauses) {
+    const from = Math.min(Math.max(ms(p.start), cursor), end)
+    const to = Math.min(p.end ? ms(p.end) : end, end)
+    if (from > cursor) out.push([cursor, from])
+    cursor = Math.max(cursor, to)
+  }
+  if (end > cursor) out.push([cursor, end])
+  return out
+}
+
+/** Time asleep, without the wakings. */
+export const asleepMs = (e: BabyEvent, now = Date.now()) => sleepIntervals(e, now).reduce((sum, [a, b]) => sum + b - a, 0)
+
+/**
+ * Wakings limited to a sleep's range: parts before `start` or after `end` are cut off and empty ones dropped. With
+ * `end` null (a running sleep) an open waking stays open.
+ */
+export function clipPauses(pauses: Pause[], start: number, end: number | null): Pause[] {
+  return pauses.flatMap((p) => {
+    const from = Math.max(ms(p.start), start)
+    const to = p.end ? (end == null ? ms(p.end) : Math.min(ms(p.end), end)) : end
+    if ((end != null && from >= end) || (to != null && to <= from)) return []
+    return [{ start: iso(from), end: to == null ? null : iso(to) }]
+  })
 }
 
 /** Milliseconds spent on one side; an open segment counts until `now`. */

@@ -97,7 +97,7 @@ export function CaregiverControls({ invite }: { invite: string | null }) {
 
 // Quick buttons and usual amounts ---------------------------------------------------------------
 
-const QUICK_CHOICES = EVENT_TYPES.filter((x) => x !== 'note' && x !== 'checkup' && x !== 'vaccination')
+const QUICK_CHOICES = EVENT_TYPES.filter((x) => x !== 'note' && x !== 'checkup' && x !== 'vaccination' && x !== 'milestone' && x !== 'tooth')
 
 export function QuickButtons() {
   const ui = useUi()

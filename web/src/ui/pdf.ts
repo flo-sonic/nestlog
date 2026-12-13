@@ -22,6 +22,7 @@ const pct = (p: number | null) => {
   return d.kind === 'below' ? ` (<P${fmtNum(d.value, 1)})` : d.kind === 'above' ? ` (>P${fmtNum(d.value, 1)})` : ` (P${fmtNum(d.value, 0)})`
 }
 const weekday = (ms: number) => new Date(ms).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'numeric' })
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 export async function reportPdf(r: Report, baby: Baby, members: Member[], now = Date.now()): Promise<Blob> {
   const { jsPDF } = await import('jspdf')
@@ -140,6 +141,15 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
     text(t('°C; rows in bold had a fever (38 °C or more).'), MARGIN, 7.5, { color: MUTED })
   }
 
+  // Symptoms -----------------------------------------------------------------------------------
+  if (r.symptoms.length) {
+    section(t('Symptoms'))
+    table([t('Day'), t('Time'), t('Symptoms'), t('How bad')], [26, 16, 110, 26], r.symptoms.map((x) => ({
+      cells: [weekday(x.at), fmtTime(x.at), clip([x.payload.symptoms.map(optionName).join(', '), x.note ?? ''].filter(Boolean).join(' – '), 75), optionName(x.payload.severity)],
+      bold: x.payload.severity === 'severe',
+    })))
+  }
+
   // Medication ---------------------------------------------------------------------------------
   section(t('Medication'))
   if (!r.medication.length) text(t('None logged in this period.'), MARGIN, 9, { color: MUTED })
@@ -160,6 +170,23 @@ export async function reportPdf(r: Report, baby: Baby, members: Member[], now = 
       ensure(5)
       text(`${optionName(v.payload.vaccine)}${v.payload.dose ? ` · ${t('dose {n}', { n: v.payload.dose })}` : ''}`, MARGIN + 1.5, 8.5, { bold: true })
       text([fmtDate(v.at), v.payload.product, v.payload.batch ? t('batch {b}', { b: v.payload.batch }) : ''].filter(Boolean).join(' · '), MARGIN + 80, 8.5, { color: MUTED })
+      y += 5
+    }
+  }
+
+  // Milestones and teeth (all so far) ----------------------------------------------------------
+  if (r.milestones.length || r.teeth.count) {
+    section(t('Milestones and teeth'))
+    for (const m of r.milestones) {
+      ensure(5)
+      text(clip(m.payload.milestone === 'other' ? m.payload.title || optionName('other') : optionName(m.payload.milestone), 45), MARGIN + 1.5, 8.5, { bold: true })
+      text(`${fmtDate(m.at)} · ${fmtAge(baby.birthDate, m.at)}`, MARGIN + 80, 8.5, { color: MUTED })
+      y += 5
+    }
+    if (r.teeth.first != null) {
+      ensure(5)
+      text(t('Teeth'), MARGIN + 1.5, 8.5, { bold: true })
+      text(t('{n} of 20 · the first on {date} ({age})', { n: r.teeth.count, date: fmtDate(r.teeth.first), age: fmtAge(baby.birthDate, r.teeth.first) }), MARGIN + 80, 8.5, { color: MUTED })
       y += 5
     }
   }

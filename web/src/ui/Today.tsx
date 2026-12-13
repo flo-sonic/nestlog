@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react'
-import { AlertTriangle, ArrowUp, Circle, CircleDashed, Droplet, Droplets, History, Play, Plus, Sparkles, Square, Stethoscope, Syringe, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowUp, Circle, CircleDashed, Droplet, Droplets, History, Moon, Pause, Play, Plus, Sparkles, Square, Stethoscope, Syringe, X, type LucideIcon } from 'lucide-react'
 import { t } from '../i18n'
 import { reminders, type Reminder } from '../domain/checkups'
 import { ageDays } from '../domain/growth'
-import { mergeDuplicates, newEvent, switchSide, type LogInput } from '../domain/mutations'
+import { mergeDuplicates, newEvent, pauseSleep, resumeSleep, switchSide, type LogInput } from '../domain/mutations'
 import { parseEntry } from '../domain/parse'
-import { BOTTLE_CONTENTS, DIAPER_KINDS, otherSide, readBottle, readBreastfeed, lastSide, type BottleContent, type Side } from '../domain/payloads'
+import { asleepMs, BOTTLE_CONTENTS, DIAPER_KINDS, openPause, otherSide, readBottle, readBreastfeed, readSleep, lastSide, type BottleContent, type Side } from '../domain/payloads'
 import { bottleChoices } from '../domain/settings'
 import { predictNextSleep } from '../domain/sleep'
 import { daySummary, isForgotten, todayStatus } from '../domain/rules'
@@ -53,9 +53,9 @@ export function Today() {
         <Status type={status.lastFeed?.type ?? 'bottle'} label={t('Last feed')}
           value={status.lastFeed ? fmtAgo(ms(status.lastFeed.startedAt), now) : '—'}
           sub={status.lastFeed ? summary(status.lastFeed, now) : ''} />
-        <Status type="sleep" label={status.runningSleep ? t('Asleep for') : t('Awake for')}
-          value={status.runningSleep ? fmtDuration(now - ms(status.runningSleep.startedAt)) : status.awakeSince ? fmtDuration(now - status.awakeSince) : '—'}
-          sub={status.runningSleep ? t('since {time}', { time: fmtTime(ms(status.runningSleep.startedAt)) }) : ''} />
+        <Status type="sleep" label={status.asleepSince != null ? t('Asleep for') : t('Awake for')}
+          value={status.asleepSince != null ? fmtDuration(now - status.asleepSince) : status.awakeSince ? fmtDuration(now - status.awakeSince) : '—'}
+          sub={status.asleepSince != null ? t('since {time}', { time: fmtTime(status.asleepSince) }) : status.runningSleep ? t('sleep paused') : ''} />
         <Status type="diaper" label={t('Last diaper')}
           value={status.lastDiaper ? fmtAgo(ms(status.lastDiaper.startedAt), now) : '—'}
           sub={status.lastDiaper ? summary(status.lastDiaper) : ''} />
@@ -137,6 +137,11 @@ function RunningTimer({ e, now, onStopAt }: { e: BabyEvent; now: number; onStopA
   const ui = useUi()
   const side = e.type === 'breastfeed' ? lastSide(readBreastfeed(e.payload)) : null
   const forgotten = isForgotten(e, now)
+  // A sleep shows the time asleep without the wakings, or how long the baby has been awake during one.
+  const sleep = e.type === 'sleep'
+  const waking = sleep ? openPause(e) : null
+  const wakings = sleep ? readSleep(e.payload).pauses.length : 0
+  const clock = waking ? now - ms(waking.start) : sleep ? asleepMs(e, now) : now - ms(e.startedAt)
   return (
     <section className={`timer ${forgotten ? 'warn' : ''}`} style={hueStyle(e.type)}>
       {forgotten && (
@@ -148,14 +153,25 @@ function RunningTimer({ e, now, onStopAt }: { e: BabyEvent; now: number; onStopA
       <div className="timer-row" onClick={() => ui.openDetail(e.id)}>
         <TypeIcon type={e.type} size="lg" />
         <div className="grow">
-          <div className="live">{t('running')}</div>
+          <div className="live">{waking ? t('awake') : t('running')}</div>
           <div className="timer-title">
             {typeName(e.type)}{side ? ` · ${optionName(side)}` : ''} <Avatar member={store.member(e.createdBy)} />
           </div>
-          <div className="timer-since">{t('since {time}', { time: fmtTime(ms(e.startedAt)) })}</div>
+          <div className="timer-since">
+            {waking ? t('awake since {time}', { time: fmtTime(ms(waking.start)) }) : t('since {time}', { time: fmtTime(ms(e.startedAt)) })}
+            {wakings > 0 && !waking && ` · ${t('woke {n}×', { n: wakings })}`}
+          </div>
         </div>
-        <span className="clock">{fmtClock(now - ms(e.startedAt))}</span>
+        <span className="clock">{fmtClock(clock)}</span>
       </div>
+      {sleep && (waking ? (
+        <button className="btn wide" onClick={() => store.apply(resumeSleep(e, Date.now(), store.ctx()))}><Moon size={16} />{t('Asleep again')}</button>
+      ) : (
+        <button className="btn wide" onClick={() => {
+          store.apply(pauseSleep(e, Date.now(), store.ctx()))
+          ui.toast(t('Sleep paused. Tap "Asleep again" when the baby is back asleep.'))
+        }}><Pause size={16} />{t('Woke up briefly')}</button>
+      ))}
       {side && (
         <button className="btn wide" onClick={() => store.apply(switchSide(e, Date.now(), store.ctx()))}>
           {t('Switch to {side}', { side: optionName(otherSide(side)) })}
@@ -254,7 +270,8 @@ function BottleSheet({ onClose }: { onClose: () => void }) {
 /** Everything that isn't one of the quick buttons. */
 function MoreSheet({ shown, onClose }: { shown: EventType[]; onClose: () => void }) {
   const ui = useUi()
-  const types = (['growth', 'temperature', 'note', 'vaccination', 'checkup', 'sleep', 'breastfeed', 'bottle', 'diaper', 'solids', 'pump', 'medication'] as EventType[])
+  const types = (['growth', 'temperature', 'symptom', 'note', 'milestone', 'tooth', 'vaccination', 'checkup', 'sleep', 'breastfeed', 'bottle', 'diaper', 'solids',
+    'pump', 'medication'] as EventType[])
     .filter((x) => !shown.includes(x) || isTimed(x)) // timers also open here as a form, for past entries
   return (
     <Sheet title={t('Log')} onClose={onClose}>

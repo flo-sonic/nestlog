@@ -2,7 +2,7 @@
 
 export const EVENT_TYPES = [
   'sleep', 'breastfeed', 'bottle', 'solids', 'pump', 'diaper', 'growth', 'medication', 'temperature', 'note',
-  'vaccination', 'checkup',
+  'vaccination', 'checkup', 'symptom', 'milestone', 'tooth',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { CalendarPlus, Check, FileText, Plus } from 'lucide-react'
+import { Activity, CalendarPlus, Check, FileText, Plus } from 'lucide-react'
 import { t } from '../i18n'
 import { doseSchedule, examSchedule, type DoseStatus, type ExamStatus } from '../domain/checkups'
 import { loadTables } from '../domain/growth'
@@ -17,6 +17,7 @@ import { reportPdf } from './pdf'
 import { EventRow } from './Timeline'
 
 const DAY = 86_400_000
+const SYMPTOM_DAYS = 14
 
 function ExamPill({ x, now }: { x: ExamStatus; now: number }) {
   switch (x.state) {
@@ -41,6 +42,7 @@ export function Checkups() {
   const exams = examSchedule(baby.birthDate, visible, now)
   const doses = doseSchedule(baby.birthDate, visible, now)
   const vaccinations = visible.filter((e) => e.type === 'vaccination')
+  const symptoms = visible.filter((e) => e.type === 'symptom' && ms(e.startedAt) >= now - SYMPTOM_DAYS * DAY)
   const groups = [...new Set(doses.map((d) => d.dueAt))].map((dueAt) => doses.filter((d) => d.dueAt === dueAt))
   const future = exams.filter((x) => x.state !== 'done' && x.state !== 'missed')
   const calendarKey = `${baby.id}|${baby.name}|${future.map((x) => `${x.exam}${x.from}`).join()}`
@@ -82,7 +84,7 @@ export function Checkups() {
           <span className="type-icon lg" style={{ '--h': 245 } as CSSProperties}><FileText size={24} /></span>
           <div className="grow">
             <div className="detail-title">{t('Report for the paediatrician')}</div>
-            <div className="muted small">{t('Sleep, feeds, growth, temperatures, medication and vaccinations for the period you choose. Bring it to the U check-up.')}</div>
+            <div className="muted small">{t('Sleep, feeds, growth, temperatures, symptoms, medication and vaccinations for the period you choose, plus milestones and teeth. Bring it to the U check-up.')}</div>
           </div>
         </div>
         <Segmented options={[...REPORT_PERIODS.map(String), 'custom']} value={period} onChange={setPeriod}
@@ -99,6 +101,15 @@ export function Checkups() {
       </section>
 
       <MedicationManager />
+
+      <section>
+        <SectionHead title={t('Symptoms, last {n} days', { n: SYMPTOM_DAYS })}>
+          <button className="link small-link" onClick={() => ui.openForm('symptom')}><Plus size={16} />{t('Log')}</button>
+        </SectionHead>
+        {symptoms.length
+          ? <ul className="list">{symptoms.map((e) => <EventRow key={e.id} e={e} now={now} withDate />)}</ul>
+          : <div className="card empty"><Activity size={26} />{t('No symptoms logged.')}</div>}
+      </section>
 
       <section>
         <SectionHead title={t('Check-ups (Gelbes Heft)')}>

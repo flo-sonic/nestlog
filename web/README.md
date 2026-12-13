@@ -150,8 +150,10 @@ npm run build
 | Weekly comparison ("Night sleep down 40 min vs last week") | `src/domain/insights.ts` |
 | U1–U9 windows and the STIKO vaccination schedule | `src/domain/checkups.ts` |
 | Typed or dictated entries ("bottle 120 at 8"), parsed on the phone | `src/domain/parse.ts` |
-| Paediatrician PDF (7, 14, 30 days or chosen dates; temperatures, medication, vaccinations) | `src/domain/report.ts`, `src/ui/pdf.ts` |
+| Paediatrician PDF (7, 14, 30 days or chosen dates; temperatures, symptoms, medication, vaccinations, milestones) | `src/domain/report.ts`, `src/ui/pdf.ts` |
 | Trends: sleep per day on a 24-hour chart, feeds, diapers, fever curve | `src/domain/charts.ts`, `src/ui/Trends.tsx`, `src/ui/charts.tsx` |
+| Night wakings: pausing a running sleep, time asleep without the wakings | `src/domain/mutations.ts` (`pauseSleep`), `src/domain/payloads.ts` (`sleepIntervals`) |
+| Milestones and the tooth chart | `src/domain/development.ts`, `src/ui/Development.tsx` |
 | Medications with dosing interval and daily maximum, "next dose from …" | `src/domain/medication.ts`, `src/ui/Medications.tsx` |
 | Foods tried and the allergen checklist (from the solids entries) | `src/domain/foods.ts`, `src/ui/Foods.tsx` |
 | Shared settings and personal preferences (quick buttons, usual amounts, notifications) | `src/domain/settings.ts` |
