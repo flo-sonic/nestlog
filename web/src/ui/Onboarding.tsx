@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { createBaby, initialsOf, joinBaby } from '../data/account'
 import { supabase } from '../data/supabase'
@@ -17,11 +17,22 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [nameMissing, setNameMissing] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
 
   const profile = { displayName: displayName.trim(), initials: (initials || initialsOf(displayName)).toUpperCase(), colorIndex }
-  const ready = profile.displayName && profile.initials && (mode === 'create' ? name.trim() && birthDate : code.replace(/[^A-Za-z0-9]/g, '').length === 10)
+  // The first thing still missing, said out loud when Continue is pressed (a greyed-out button doesn't say why).
+  const missing = !profile.displayName ? t('Enter your name to continue.')
+    : mode === 'create' ? (!name.trim() ? t("Enter your baby's name to continue.") : !birthDate ? t('Enter the date of birth to continue.') : null)
+    : code.replace(/[^A-Za-z0-9]/g, '').length !== 10 ? t('Enter the 10-character invite code to continue.') : null
 
   const submit = async () => {
+    if (missing) {
+      setError(missing)
+      setNameMissing(!profile.displayName)
+      if (!profile.displayName) nameInput.current?.focus()
+      return
+    }
     setBusy(true); setError(null)
     try {
       if (mode === 'create') await createBaby(name.trim(), birthDate, sex, profile)
@@ -39,13 +50,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         <img src="/icon.svg" alt="" />
         <h1>{t('Welcome')}</h1>
       </div>
-      <form className="form" style={{ textAlign: 'left' }} onSubmit={(e) => { e.preventDefault(); if (ready) submit() }}>
+      <form className="form" style={{ textAlign: 'left' }} onSubmit={(e) => { e.preventDefault(); submit() }}>
         <section>
           <SectionHead title={t('About you')} />
           <div className="card form">
             <div className="fields-2">
               <Field label={t('Your name')}>
-                <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={t('e.g. Florian')} />
+                <input ref={nameInput} value={displayName} aria-invalid={nameMissing}
+                  onChange={(e) => { setDisplayName(e.target.value); setNameMissing(false); if (error === missing) setError(null) }} placeholder={t('e.g. Florian')} />
               </Field>
               <Field label={t('Initials')}>
                 <input value={initials || initialsOf(displayName)} maxLength={2} onChange={(e) => setInitials(e.target.value.toUpperCase())} />
@@ -74,7 +86,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           )}
         </div>
         {error && <p className="error-box">{error}</p>}
-        <button className="btn big primary wide" disabled={!ready || busy}>{t('Continue')}</button>
+        <button className="btn big primary wide" disabled={busy}>{t('Continue')}</button>
       </form>
       <button className="link" onClick={() => supabase.auth.signOut()}>{t('Sign out')}</button>
     </div>
