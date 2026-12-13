@@ -282,7 +282,7 @@ const SOURCE_LABELS: Record<ErrorReport['source'], string> = {
   app: 'App', sync: 'Sync', push: 'Notification', reminders: 'Reminders', server: 'Server',
 }
 
-/** Problems reported by both phones and the server in the last 30 days. */
+/** Problems reported by both phones and the server in the last 7 days. */
 export function Problems() {
   const snap = useSnapshot()
   const store = useStore()
@@ -297,7 +297,7 @@ export function Problems() {
       <SectionHead title={t('Problems')} />
       {failed ? <p className="hint">{t('Could not load the problem list (offline?).')}</p>
         : list == null ? <p className="hint">{t('Loading…')}</p>
-        : !list.length ? <p className="hint">{t('No problems in the last 30 days.')}</p>
+        : !list.length ? <p className="hint">{t('No problems in the last 7 days.')}</p>
         : (
           <ul className="list">
             {list.map((e) => (
@@ -315,7 +315,7 @@ export function Problems() {
             ))}
           </ul>
         )}
-      <p className="hint">{t('Failed syncs, crashes and notifications that could not be sent, from both phones and the server. They are kept for 90 days.')}</p>
+      <p className="hint">{t('Failed syncs, crashes and notifications that could not be sent, from both phones and the server, from the last 7 days.')}</p>
     </section>
   )
 }

@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { CalendarDays, CalendarX2, ChevronDown, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
+import { CalendarDays, CalendarX2, Check, ChevronDown, ListChecks, Search, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { t } from '../i18n'
+import { restore, softDelete, type Mutation } from '../domain/mutations'
 import { highlights, weeklyReport, type Metric, type MetricKey } from '../domain/insights'
 import { addDays, daySummary, normalize, startOfDay } from '../domain/rules'
 import { ms, type BabyEvent, type EventType } from '../domain/types'
 import { Avatar } from './common'
-import { useNow, useSnapshot, useStore, useUi } from './context'
+import type { Store } from '../data/store'
+import { useNow, useSnapshot, useStore, useUi, type Ui } from './context'
 import { fmtDate, fmtDay, fmtDuration, fmtNum, fmtTime, summary, toInput, typeName } from './format'
 import { hueStyle, TypeIcon } from './icons'
 
@@ -20,12 +22,16 @@ const FILTERS: { label: string; types: EventType[] | null }[] = [
   { label: 'Notes', types: ['note'] },
 ]
 
-export function EventRow({ e, now }: { e: BabyEvent; now: number }) {
+/** `selected` is set while picking entries to delete: a tap then toggles the entry instead of opening it. */
+export function EventRow({ e, now, selected, onToggle }: { e: BabyEvent; now: number; selected?: boolean; onToggle?: () => void }) {
   const store = useStore()
   const ui = useUi()
   const edited = store.getSnapshot().revisionsByEvent.get(e.id)?.some((r) => r.action === 'edited') ?? false
+  const picking = selected != null
   return (
-    <li className="event-row tap" onClick={() => ui.openDetail(e.id)}>
+    <li className={`event-row tap ${selected ? 'selected' : ''}`} onClick={() => (picking ? onToggle?.() : ui.openDetail(e.id))}
+      role={picking ? 'checkbox' : undefined} aria-checked={picking ? selected : undefined}>
+      {picking && <span className={`select-box ${selected ? 'on' : ''}`}>{selected && <Check size={15} strokeWidth={3} />}</span>}
       <TypeIcon type={e.type} />
       <div className="grow">
         <div className="event-title">
@@ -51,10 +57,23 @@ function searchText(e: BabyEvent, author: string | undefined): string {
 
 const SEARCH_LIMIT = 300
 
+/** Soft-deletes several entries in one go, with one undo for all of them. */
+function deleteMany(store: Store, ui: Ui, events: BabyEvent[]) {
+  const gone = events.map((e) => softDelete(e, store.ctx())).filter((m): m is Mutation => m != null)
+  store.apply({ events: gone.flatMap((m) => m.events), revisions: gone.flatMap((m) => m.revisions) })
+  ui.toast(t(events.length === 1 ? '{n} entry deleted' : '{n} entries deleted', { n: events.length }), () => {
+    const back = events.map((e) => store.event(e.id)).map((e) => (e ? restore(e, store.ctx()) : null)).filter((m): m is Mutation => m != null)
+    store.apply({ events: back.flatMap((m) => m.events), revisions: back.flatMap((m) => m.revisions) })
+  })
+}
+
 export function Timeline() {
   const snap = useSnapshot()
   const store = useStore()
+  const ui = useUi()
   const now = useNow(30_000)
+  /** Entries picked for deletion; null when not picking. */
+  const [selected, setSelected] = useState<Set<string> | null>(null)
   const [filter, setFilter] = useState(0)
   const [days, setDays] = useState(7)
   const [query, setQuery] = useState('')
@@ -87,6 +106,24 @@ export function Timeline() {
     }
   }
 
+  // Only what is on screen counts, so a filter or search change never deletes hidden entries.
+  const onScreen = groups.flatMap((g) => g.events)
+  const picked = selected ? onScreen.filter((e) => selected.has(e.id)) : []
+  const toggle = (ids: string[], on: boolean) => {
+    const next = new Set(selected)
+    for (const id of ids) { if (on) next.add(id); else next.delete(id) }
+    setSelected(next)
+  }
+  const removePicked = async () => {
+    const n = picked.length
+    if (!(await ui.confirm({
+      title: t(n === 1 ? 'Delete {n} entry?' : 'Delete {n} entries?', { n }),
+      message: t('You can restore them later from Settings → Recently deleted.'), ok: t('Delete'), danger: true,
+    }))) return
+    deleteMany(store, ui, picked)
+    setSelected(null)
+  }
+
   const jump = (value: string) => {
     if (!value) { setUntil(null); return }
     const [y, m, d] = value.split('-').map(Number)
@@ -97,7 +134,7 @@ export function Timeline() {
   }
 
   return (
-    <div className="screen">
+    <div className={`screen ${selected ? 'picking' : ''}`}>
       <div className="timeline-tools">
         <label className="search">
           <Search size={17} />
@@ -111,6 +148,10 @@ export function Timeline() {
           <input type="date" aria-label={t('Go to date')} value={until ? toInput(until).slice(0, 10) : ''}
             max={toInput(now).slice(0, 10)} onChange={(e) => jump(e.target.value)} />
         </label>
+        <button type="button" className={`tool-btn ${selected ? 'on' : ''}`} aria-pressed={selected != null}
+          aria-label={t('Select entries')} title={t('Select entries')} onClick={() => setSelected(selected ? null : new Set())}>
+          <ListChecks size={19} />
+        </button>
       </div>
       <div className="chips scroll">
         {FILTERS.map((f, i) => (
@@ -132,19 +173,37 @@ export function Timeline() {
       {!groups.length && <div className="card empty"><CalendarX2 size={28} />{searching ? t('No matches.') : t('Nothing logged in this period.')}</div>}
       {groups.map(({ day, events }) => {
         const s = daySummary(day, visible, now)
+        const allOn = !!selected && events.every((e) => selected.has(e.id))
         return (
           <section key={day} className="day">
             <div className="day-head">
-              <h3 className="day-title">{fmtDay(day, now)}</h3>
+              <div className="row-between">
+                <h3 className="day-title">{fmtDay(day, now)}</h3>
+                {selected && (
+                  <button className="link small-link" onClick={() => toggle(events.map((e) => e.id), !allOn)}>
+                    {allOn ? t('Deselect day') : t('Select day')}
+                  </button>
+                )}
+              </div>
               <div className="day-sub">
                 {t(s.feedCount === 1 ? '{n} feed' : '{n} feeds', { n: s.feedCount })}{s.bottleMl > 0 && <> · {fmtNum(s.bottleMl)} ml</>} · {fmtDuration(s.sleepMs)} {t('sleep')} · {t(s.diaperCount === 1 ? '{n} diaper' : '{n} diapers', { n: s.diaperCount })}
               </div>
             </div>
-            <ul className="list">{events.map((e) => <EventRow key={e.id} e={e} now={now} />)}</ul>
+            <ul className={`list ${selected ? 'picking' : ''}`}>{events.map((e) => (
+              <EventRow key={e.id} e={e} now={now} selected={selected ? selected.has(e.id) : undefined}
+                onToggle={() => toggle([e.id], !selected!.has(e.id))} />
+            ))}</ul>
           </section>
         )
       })}
       {!searching && oldest < from && <button className="btn surface wide" onClick={() => setDays(days + 7)}>{t('Load older')}</button>}
+      {selected && (
+        <div className="select-bar" role="toolbar" aria-label={t('Selection')}>
+          <button className="btn sm ghost" onClick={() => setSelected(null)}>{t('Cancel')}</button>
+          <span className="grow">{t('{n} selected', { n: picked.length })}</span>
+          <button className="btn sm danger" disabled={!picked.length} onClick={removePicked}><Trash2 size={16} />{t('Delete')}</button>
+        </div>
+      )}
     </div>
   )
 }

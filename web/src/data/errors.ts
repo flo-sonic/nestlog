@@ -87,18 +87,24 @@ export function installErrorHandlers() {
   window.addEventListener('online', () => void flushErrors())
 }
 
-export async function recentErrors(babyId: string, days = 30): Promise<ErrorReport[]> {
+/** Settings > Problems shows only this many recent days (the server keeps reports longer). */
+const PROBLEM_DAYS = 7
+const shownSince = () => new Date(Date.now() - PROBLEM_DAYS * 86_400_000).toISOString()
+
+export async function recentErrors(babyId: string): Promise<ErrorReport[]> {
   const { data, error } = await supabase.from('error_reports').select('id, user_id, source, message, detail, created_at')
-    .eq('baby_id', babyId).gt('created_at', new Date(Date.now() - days * 86_400_000).toISOString())
+    .eq('baby_id', babyId).gt('created_at', shownSince())
     .order('created_at', { ascending: false }).limit(50)
   if (error) throw error
   return data.map((r) => ({ id: r.id, userId: r.user_id, source: r.source, message: r.message, detail: r.detail, createdAt: r.created_at }))
 }
 
-/** Number of reports since `since`, for the dot on the Settings tab. */
+/** Number of reports since `since` that Settings > Problems would list, for the dot on the Settings tab. */
 export async function errorCountSince(babyId: string, since: string): Promise<number> {
+  const floor = shownSince()
+  const from = since > floor ? since : floor
   const { count, error } = await supabase.from('error_reports').select('id', { count: 'exact', head: true })
-    .eq('baby_id', babyId).gt('created_at', since)
+    .eq('baby_id', babyId).gt('created_at', from)
   if (error) throw error
   return count ?? 0
 }
