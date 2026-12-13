@@ -124,6 +124,7 @@ textarea { padding: 12px 14px; resize: vertical; line-height: 1.4; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 input:disabled, select:disabled { opacity: 0.55; }
+input[aria-invalid='true']:not([type='checkbox']) { border-color: var(--danger); box-shadow: 0 0 0 4px var(--danger-soft); }
 
 /* DateInput: our own text in a normal input box, the native date/time input invisible on top of it. */
 .date-input { position: relative; display: flex; align-items: center; cursor: pointer; }
