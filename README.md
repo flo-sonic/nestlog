@@ -129,11 +129,3 @@ The app needs a Supabase project: copy `web/.env.example` to `web/.env` and fill
 [`web/README.md`](web/README.md) walks through the setup (about 15 minutes, once), hosting on Vercel, Netlify or
 Cloudflare Pages, adding it to the iPhone home screen, and the optional parts: partner notifications, reminders and
 backups, the calendar link and bot protection.
-
-## Why a web app
-
-Nestlog was planned as a native iPhone app and built for the web instead, so it needs no Apple Developer account
-and runs on both parents' phones from a home-screen icon. What that gives up: no widgets, Live Activities, Lock
-Screen timer or Siri; data on Supabase's servers (encrypted at rest, behind row-level security) rather than
-end-to-end encrypted; and one baby per account. The full list is in
-[`web/README.md`](web/README.md#differences-from-the-iphone-plan).
