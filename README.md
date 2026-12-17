@@ -14,8 +14,6 @@
 </p>
 
 <p align="center">
-  <a href="web/README.md"><b>Set it up (about 15 minutes)</b></a>
-  &nbsp;·&nbsp;
   <a href="#how-its-built">Architecture</a>
 </p>
 
