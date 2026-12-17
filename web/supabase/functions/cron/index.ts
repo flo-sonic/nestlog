@@ -74,7 +74,7 @@ async function sendReminders(admin: Admin) {
       const p = prefs.get(s.user_id)
       if (!wants(p, n.kind as NotifyKind) || inQuietHours(p, now)) continue
       const lang = s.lang === 'de' ? 'de' : 'en'
-      const payload = JSON.stringify({ title: n.title?.[lang] ?? n.title?.en ?? 'Lausemaus', body: n.body?.[lang] ?? n.body?.en ?? '', tag: `${n.baby_id}:${n.key}` })
+      const payload = JSON.stringify({ title: n.title?.[lang] ?? n.title?.en ?? 'Nestlog', body: n.body?.[lang] ?? n.body?.en ?? '', tag: `${n.baby_id}:${n.key}` })
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: 'high' })
         sent++

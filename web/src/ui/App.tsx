@@ -55,7 +55,7 @@ export function App() {
   }, [userId, reload])
 
   if (!configured) {
-    return <div className="center"><h1>Lausemaus</h1><p className="muted">{t('Missing Supabase settings. Copy web/.env.example to web/.env, fill in your project URL and anon key, and rebuild.')}</p></div>
+    return <div className="center"><h1>Nestlog</h1><p className="muted">{t('Missing Supabase settings. Copy web/.env.example to web/.env, fill in your project URL and anon key, and rebuild.')}</p></div>
   }
   if (session === undefined) return <Loading />
   if (!session) return <Auth notice={linkError} />

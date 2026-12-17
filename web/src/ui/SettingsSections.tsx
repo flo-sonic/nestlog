@@ -185,10 +185,10 @@ export function Notifications() {
   const feedOk = feedH == null || (feedH >= 0.5 && feedH <= 12)
   const hint = {
     unconfigured: t('Notifications are not set up for this installation yet (see the README).'),
-    unsupported: t('On iPhone, notifications need iOS 16.4 or later and Lausemaus added to the Home Screen.'),
-    denied: t('Notifications are turned off for Lausemaus in the iPhone settings.'),
-    off: t('Turn on to get notifications on this phone, also while Lausemaus is closed.'),
-    on: t('Notifications arrive on this phone, also while Lausemaus is closed.'),
+    unsupported: t('On iPhone, notifications need iOS 16.4 or later and Nestlog added to the Home Screen.'),
+    denied: t('Notifications are turned off for Nestlog in the iPhone settings.'),
+    off: t('Turn on to get notifications on this phone, also while Nestlog is closed.'),
+    on: t('Notifications arrive on this phone, also while Nestlog is closed.'),
   }[state]
 
   return (

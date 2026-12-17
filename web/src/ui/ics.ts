@@ -14,7 +14,7 @@ const escape = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/
 
 export function checkupCalendar(baby: Baby, exams: ExamStatus[], now = Date.now()): Blob {
   const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lausemaus//Check-ups//EN', 'CALSCALE:GREGORIAN']
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nestlog//Check-ups//EN', 'CALSCALE:GREGORIAN']
   for (const x of exams) {
     const window = t('{from} – {to}', { from: fmtDate(x.from), to: fmtDate(x.to - 86_400_000) })
     lines.push(

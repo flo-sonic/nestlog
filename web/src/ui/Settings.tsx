@@ -52,7 +52,7 @@ export function Settings() {
       const parsed = parseBackup(text)
       setPlan(planImport(parsed, snap.baby.id, new Set(snap.events.map((e) => e.id)), new Set(allRevisions().map((r) => r.id))))
     } catch (err) {
-      setError(t('This file is not a Lausemaus backup.') + ` (${(err as Error).message})`)
+      setError(t('This file is not a Nestlog backup.') + ` (${(err as Error).message})`)
     }
   }
   const onImportFile = async (file: File | undefined) => {
@@ -113,10 +113,10 @@ export function Settings() {
         </ul>
         {invite ? (
           <div className="card invite">
-            <p className="muted small">{t('Your partner opens Lausemaus, creates an account and enters this code. It is valid for 7 days.')}</p>
+            <p className="muted small">{t('Your partner opens Nestlog, creates an account and enters this code. It is valid for 7 days.')}</p>
             <div className="code">{invite}</div>
             {'share' in navigator && (
-              <button className="btn surface" onClick={() => navigator.share({ text: t('Join me in Lausemaus with code {code}: {url}', { code: invite, url: location.origin }) }).catch(() => {})}>
+              <button className="btn surface" onClick={() => navigator.share({ text: t('Join me in Nestlog with code {code}: {url}', { code: invite, url: location.origin }) }).catch(() => {})}>
                 <Share size={18} />{t('Share')}
               </button>
             )}

@@ -70,7 +70,7 @@ export function Checkups() {
       const report = buildReport(baby, visible, Date.now(), tables, rangeDays, custom ? day(range.to) : yesterday)
       const blob = await reportPdf(report, baby, snap.members)
       const d = new Date()
-      await shareOrDownload(`baby-log-${baby.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.toISOString().slice(0, 10)}.pdf`, blob)
+      await shareOrDownload(`nestlog-${baby.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.toISOString().slice(0, 10)}.pdf`, blob)
     } catch (err) {
       setError((err as Error).message)
     }
@@ -116,7 +116,7 @@ export function Checkups() {
           {future.length > 0 && (calendarUrl ? (
             <a className="link small-link" href={calendarUrl}><CalendarPlus size={16} />{t('Add to calendar')}</a>
           ) : (
-            <button className="link small-link" onClick={() => shareOrDownload('baby-log-check-ups.ics', checkupCalendar(baby, future))}>
+            <button className="link small-link" onClick={() => shareOrDownload('nestlog-check-ups.ics', checkupCalendar(baby, future))}>
               <CalendarPlus size={16} />{t('Add to calendar')}
             </button>
           ))}
