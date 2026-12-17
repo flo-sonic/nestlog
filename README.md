@@ -1,4 +1,4 @@
-<h1 align="center">Lausemaus</h1>
+<h1 align="center">Nestlog</h1>
 
 <p align="center">
   <b>One baby log for two parents.</b><br>
@@ -9,7 +9,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.gif">
-    <img src="docs/media/hero-light.gif" width="880" alt="Lausemaus on a phone: the Today screen with a running sleep timer, a typed entry “bottle 150 at 9”, the timeline with day totals, the sleep chart, growth on the WHO percentile curves and the Health tab">
+    <img src="docs/media/hero-light.gif" width="880" alt="Nestlog on two phones: Anna starts a breastfeed and it appears on Jonas’s phone with a notification. Then a typed entry “dirty diaper at 9:30”, the timeline with who logged what, the sleep chart, growth on the WHO percentile curves and the Health tab with medication, check-ups and vaccinations">
   </picture>
 </p>
 
@@ -33,6 +33,7 @@
   phone, so nothing is sent anywhere. For voice, use the iPhone keyboard's microphone.
 - **Who logged it**: every entry carries the parent's initials, and a full edit history with "Restore this earlier
   version" and "Recently deleted".
+- **Tidy up in one go**: select entries or a whole day on the timeline and delete them together, with one undo.
 - **Duplicates caught**: if both of you log the same feed, a banner offers to merge the two. Medication given twice
   within 4 hours gets a stronger warning before it's saved.
 
@@ -51,6 +52,7 @@
 - **Check-ups and vaccinations**: the U1–U9 windows from the Gelbes Heft and the STIKO vaccination schedule, with
   "Add to calendar" for the check-ups.
 - **Symptoms** such as cough, runny nose, vomiting or rash, with how bad they are; the last 14 days on the Health tab.
+  Breathing trouble or a floppy baby gets a warning to call a doctor.
 - **Foods and allergens**: every food tried, first tastes, reactions, and a checklist of the common allergens.
 - **A PDF for the paediatrician**: sleep, feeds, growth, temperatures, symptoms, medication and vaccinations for 7,
   14 or 30 days or chosen dates, plus milestones and teeth.
@@ -63,6 +65,8 @@
   can be removed, and an account can be deleted with its data.
 - **Backups**: one each night on the server (the last 30 are kept), plus JSON and CSV export and an import that
   never creates duplicates.
+- **Problems in plain sight**: failed syncs, pushes or backups from either phone or the server show under Settings >
+  Problems for 7 days, with a dot on the Settings tab.
 - **Light and dark**, following the phone or set per device.
 
 ## How it's built
@@ -130,7 +134,7 @@ backups, the calendar link and bot protection.
 
 ## Why a web app
 
-Lausemaus was planned as a native iPhone app and built for the web instead, so it needs no Apple Developer account
+Nestlog was planned as a native iPhone app and built for the web instead, so it needs no Apple Developer account
 and runs on both parents' phones from a home-screen icon. What that gives up: no widgets, Live Activities, Lock
 Screen timer or Siri; data on Supabase's servers (encrypted at rest, behind row-level security) rather than
 end-to-end encrypted; and one baby per account. The full list is in

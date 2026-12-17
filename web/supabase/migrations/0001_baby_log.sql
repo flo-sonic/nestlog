@@ -1,4 +1,4 @@
--- Baby Log schema. Run once in Supabase: SQL Editor > New query > paste > Run.
+-- Nestlog schema. Run once in Supabase: SQL Editor > New query > paste > Run.
 --
 -- Access model: a user can read and write a baby's data only if they are in `members` for that baby.
 -- Members are added only through the security-definer functions create_baby() and join_baby(),

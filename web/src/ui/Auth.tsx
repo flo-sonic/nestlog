@@ -50,7 +50,7 @@ export function Auth({ notice }: { notice?: string | null }) {
     <div className="center">
       <div className="brand">
         <img src="/icon.svg" alt="" />
-        <h1>Lausemaus</h1>
+        <h1>Nestlog</h1>
       </div>
       <form className="form card" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <Field label={t('Email')}>
